@@ -1,10 +1,21 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App.jsx";
+import PublicShowcase from "./showcase/PublicShowcase.jsx";
+import ShowcaseManager from "./showcase/ShowcaseManager.jsx";
 import "./index.css";
+
+// Minimal path routing (no router dependency yet).
+function Root() {
+  const path = window.location.pathname;
+  const publicMatch = path.match(/^\/u\/([^/]+)\/?$/);
+  if (publicMatch) return <PublicShowcase username={decodeURIComponent(publicMatch[1])} />;
+  if (path === "/showcase") return <ShowcaseManager />;
+  return <App />;
+}
 
 createRoot(document.getElementById("root")).render(
   <StrictMode>
-    <App />
+    <Root />
   </StrictMode>,
 );
