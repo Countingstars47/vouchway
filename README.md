@@ -15,9 +15,10 @@ Install dependencies from the repository root:
 npm install
 ```
 
-Copy `server/.env.example` to `server/.env` if you want to customize the backend
-port or frontend origin. The defaults work for local development. The client
-environment example is reserved for future API integration.
+Copy `server/.env.example` to `server/.env` and set `MONGODB_URI` to your
+MongoDB Atlas connection string. The backend waits for a successful database
+connection before it starts listening. The client environment example is
+reserved for future API integration.
 
 Run the frontend and backend together:
 
@@ -33,13 +34,14 @@ To run either application separately, use `npm run dev:client` or
 
 ## Health check
 
-The backend exposes `GET /api/health`:
+The backend exposes `GET /api/health` and `GET /api/health/db`:
 
 ```bash
 curl http://localhost:5000/api/health
+curl http://localhost:5000/api/health/db
 ```
 
-Expected response:
+The API health response is:
 
 ```json
 {
@@ -47,6 +49,9 @@ Expected response:
   "message": "VouchWay API is running"
 }
 ```
+
+The database health endpoint returns `{"status":"ok","database":"connected"}`
+when connected, or HTTP 503 when the database is disconnected.
 
 ## Project structure
 
@@ -59,6 +64,7 @@ client/                 React, Vite, and Tailwind CSS frontend
 server/                 Express API
   src/
     config/
+      db.js
     controllers/
     middleware/
     routes/
@@ -66,5 +72,4 @@ server/                 Express API
     server.js
 ```
 
-MongoDB, authentication, and real-time features are not configured in this
-starter.
+Authentication and real-time features are not configured in this starter.
