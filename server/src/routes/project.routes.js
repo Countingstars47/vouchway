@@ -1,11 +1,12 @@
 const express = require("express");
-const requireAuth = require("../middleware/requireAuth");
+const { authenticateToken } = require("../middleware/auth.middleware");
+const { authorizeRoles } = require("../middleware/authorization.middleware");
 const controller = require("../controllers/project.controller");
 
-// Mounted at /api/projects (owner only).
+// Mounted at /api/projects (logged-in job seekers only).
 const router = express.Router();
 
-router.use(requireAuth);
+router.use(authenticateToken, authorizeRoles("job_seeker"));
 router.get("/", controller.listMine);
 router.post("/", controller.create);
 router.patch("/reorder", controller.reorder); // keep before "/:id"

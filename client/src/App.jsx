@@ -680,6 +680,11 @@ function DashboardPage() {
     <main className="dashboard-shell">
       <Brand className="dashboard-brand" href="/dashboard" />
       <h1 className="dashboard-username">@{user.username}</h1>
+      {user.role === "job_seeker" && (
+        <a className="logout-button" href="/showcase" style={{ textDecoration: "none", display: "inline-block" }}>
+          My project showcase
+        </a>
+      )}
       <button className="logout-button" type="button" onClick={handleLogout}>
         Log out
       </button>

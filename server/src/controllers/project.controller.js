@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const Project = require("../models/Project");
+const User = require("../models/User");
 
 const EDITABLE_FIELDS = [
   "title",
@@ -68,7 +69,7 @@ const handle = (fn) => async (request, response) => {
 };
 
 const listMine = handle(async (request, response) => {
-  const projects = await Project.find({ username: request.user.username }).sort({
+  const projects = await Project.find({ user: request.user._id }).sort({
     order: 1,
     createdAt: 1,
   });
@@ -80,13 +81,13 @@ const create = handle(async (request, response) => {
   const problem = validate(data);
   if (problem) return fail(response, 400, problem);
 
-  const last = await Project.findOne({ username: request.user.username })
+  const last = await Project.findOne({ user: request.user._id })
     .sort({ order: -1 })
     .select("order");
 
   const project = await Project.create({
     ...data,
-    username: request.user.username,
+    user: request.user._id,
     order: last ? last.order + 1 : 0,
   });
   response.status(201).json({ status: "ok", project });
@@ -98,7 +99,7 @@ const update = handle(async (request, response) => {
   if (problem) return fail(response, 400, problem);
 
   const project = await Project.findOneAndUpdate(
-    { _id: request.params.id, username: request.user.username },
+    { _id: request.params.id, user: request.user._id },
     data,
     { new: true, runValidators: true },
   );
@@ -109,7 +110,7 @@ const update = handle(async (request, response) => {
 const remove = handle(async (request, response) => {
   const project = await Project.findOneAndDelete({
     _id: request.params.id,
-    username: request.user.username,
+    user: request.user._id,
   });
   if (!project) return fail(response, 404, "Project not found.");
   response.json({ status: "ok" });
@@ -128,7 +129,7 @@ const setVisibility = handle(async (request, response) => {
   }
 
   const project = await Project.findOneAndUpdate(
-    { _id: request.params.id, username: request.user.username },
+    { _id: request.params.id, user: request.user._id },
     changes,
     { new: true },
   );
@@ -144,7 +145,7 @@ const reorder = handle(async (request, response) => {
 
   const owned = await Project.countDocuments({
     _id: { $in: ids },
-    username: request.user.username,
+    user: request.user._id,
   });
   if (owned !== ids.length || new Set(ids).size !== ids.length) {
     return fail(response, 400, "ids must be unique projects that you own.");
@@ -153,7 +154,7 @@ const reorder = handle(async (request, response) => {
   await Project.bulkWrite(
     ids.map((id, index) => ({
       updateOne: {
-        filter: { _id: id, username: request.user.username },
+        filter: { _id: id, user: request.user._id },
         update: { order: index },
       },
     })),
@@ -164,19 +165,28 @@ const reorder = handle(async (request, response) => {
 // Public: no login. Only published, non-hidden projects are returned.
 const publicShowcase = handle(async (request, response) => {
   const username = String(request.params.username).toLowerCase();
-  const projects = await Project.find({
+  const owner = await User.findOne({
     username,
+    role: "job_seeker",
+    accountStatus: "active",
+  }).select("fullName username headline city");
+  if (!owner) return fail(response, 404, "Showcase not found.");
+
+  const projects = await Project.find({
+    user: owner._id,
     isPublished: true,
     isHidden: false,
   })
     .sort({ order: 1, createdAt: 1 })
-    .select("-isHidden -isPublished -__v");
+    .select("-user -isHidden -isPublished -__v");
 
-  // Until the User model exists, a showcase "exists" if the name was ever used.
-  if (!projects.length && !(await Project.exists({ username }))) {
-    return fail(response, 404, "Showcase not found.");
-  }
-  response.json({ status: "ok", username, projects });
+  response.json({
+    status: "ok",
+    username: owner.username,
+    fullName: owner.fullName,
+    headline: owner.headline || "",
+    projects,
+  });
 });
 
 module.exports = {

@@ -2,9 +2,7 @@ const mongoose = require("mongoose");
 
 const projectSchema = new mongoose.Schema(
   {
-    // Owner key. Replace with `userId: ObjectId ref "User"` once the group's
-    // auth/User model lands (see middleware/requireAuth.js).
-    username: { type: String, required: true, lowercase: true, trim: true, index: true },
+    user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
     title: { type: String, required: true, trim: true, maxlength: 120 },
     problem: { type: String, required: true, trim: true, maxlength: 1000 },
     built: { type: String, required: true, trim: true, maxlength: 2000 },

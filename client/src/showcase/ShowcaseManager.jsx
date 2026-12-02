@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { getDevUsername, setDevUsername, showcaseApi } from "./api";
+import { getToken, showcaseApi } from "./api";
 
 const EMPTY = {
   title: "",
@@ -24,7 +24,7 @@ function Field({ label, children }) {
 }
 
 function ShowcaseManager() {
-  const [username, setUsername] = useState(getDevUsername());
+  const [me, setMe] = useState(null);
   const [projects, setProjects] = useState([]);
   const [form, setForm] = useState(EMPTY);
   const [editingId, setEditingId] = useState(null);
@@ -32,12 +32,26 @@ function ShowcaseManager() {
   const [copied, setCopied] = useState(false);
 
   const load = useCallback(async () => {
-    if (!getDevUsername()) return;
+    if (!getToken()) {
+      window.location.replace("/login");
+      return;
+    }
     try {
+      const { user } = await showcaseApi.me();
+      if (user.role !== "job_seeker") {
+        setError("Only job seekers have a project showcase.");
+        return;
+      }
+      setMe(user);
       const data = await showcaseApi.listMine();
       setProjects(data.projects);
       setError("");
     } catch (err) {
+      if (err.status === 401) {
+        window.sessionStorage.removeItem("vouchway_access_token");
+        window.location.replace("/login");
+        return;
+      }
       setError(err.message);
     }
   }, []);
@@ -54,12 +68,6 @@ function ShowcaseManager() {
     } catch (err) {
       setError(err.message);
     }
-  };
-
-  const saveUsername = (event) => {
-    event.preventDefault();
-    setDevUsername(username.trim().toLowerCase());
-    run(async () => {});
   };
 
   const submit = (event) => {
@@ -87,7 +95,7 @@ function ShowcaseManager() {
     run(() => showcaseApi.reorder(next.map((p) => p._id)));
   };
 
-  const publicUrl = `${window.location.origin}/u/${getDevUsername()}`;
+  const publicUrl = me ? `${window.location.origin}/u/${me.username}` : "";
   const copyLink = async () => {
     await navigator.clipboard.writeText(publicUrl);
     setCopied(true);
@@ -102,24 +110,15 @@ function ShowcaseManager() {
         <a className="text-2xl font-bold tracking-tight text-emerald-800" href="/">
           VouchWay<span className="text-emerald-500">.</span>
         </a>
-        <span className="text-sm font-medium text-slate-500">My showcase</span>
+        <a className="text-sm font-medium text-slate-600 hover:underline" href="/dashboard">← Dashboard</a>
       </header>
 
       <div className="mx-auto max-w-5xl space-y-8 px-6 pb-20">
-        <form onSubmit={saveUsername} className="flex flex-wrap items-end gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4">
-          <div className="min-w-56 flex-1">
-            <Field label="Your username (temporary, until login is ready)">
-              <input className={inputClass} value={username} onChange={(e) => setUsername(e.target.value)} placeholder="rahim" />
-            </Field>
-          </div>
-          <button className="rounded-lg bg-slate-800 px-4 py-2 text-sm font-medium text-white">Use this username</button>
-        </form>
-
         {error && (
           <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>
         )}
 
-        {getDevUsername() && (
+        {me && (
           <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-emerald-100 bg-white p-4 text-sm">
             <span className="font-medium">Share link:</span>
             <a className="text-emerald-700 hover:underline" href={publicUrl} target="_blank" rel="noreferrer">{publicUrl}</a>

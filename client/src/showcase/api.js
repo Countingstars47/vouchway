@@ -1,13 +1,13 @@
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+// Same base URL and token storage as the login pages in App.jsx.
+const API_URL = (import.meta.env.VITE_API_BASE_URL || "/api").replace(/\/+$/, "");
+const TOKEN_KEY = "vouchway_access_token";
 
-// TEMPORARY: stands in for real login until the group's auth lands.
-export const getDevUsername = () => localStorage.getItem("devUsername") || "";
-export const setDevUsername = (name) => localStorage.setItem("devUsername", name);
+export const getToken = () => window.sessionStorage.getItem(TOKEN_KEY);
 
 async function request(path, { method = "GET", body, auth = false } = {}) {
   const headers = {};
   if (body) headers["Content-Type"] = "application/json";
-  if (auth) headers["x-dev-username"] = getDevUsername();
+  if (auth) headers.Authorization = `Bearer ${getToken()}`;
 
   const response = await fetch(`${API_URL}${path}`, {
     method,
@@ -15,11 +15,16 @@ async function request(path, { method = "GET", body, auth = false } = {}) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.message || "Request failed.");
+  if (!response.ok) {
+    const error = new Error(data.message || "Request failed.");
+    error.status = response.status;
+    throw error;
+  }
   return data;
 }
 
 export const showcaseApi = {
+  me: () => request("/auth/me", { auth: true }),
   listMine: () => request("/projects", { auth: true }),
   create: (project) => request("/projects", { method: "POST", body: project, auth: true }),
   update: (id, project) =>

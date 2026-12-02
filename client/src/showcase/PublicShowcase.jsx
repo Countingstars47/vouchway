@@ -2,13 +2,13 @@ import { useEffect, useState } from "react";
 import { showcaseApi } from "./api";
 
 function PublicShowcase({ username }) {
-  const [state, setState] = useState({ loading: true, projects: [], error: "" });
+  const [state, setState] = useState({ loading: true, projects: [], profile: null, error: "" });
 
   useEffect(() => {
     showcaseApi
       .getPublic(username)
-      .then((data) => setState({ loading: false, projects: data.projects, error: "" }))
-      .catch((error) => setState({ loading: false, projects: [], error: error.message }));
+      .then((data) => setState({ loading: false, projects: data.projects, profile: data, error: "" }))
+      .catch((error) => setState({ loading: false, projects: [], profile: null, error: error.message }));
   }, [username]);
 
   return (
@@ -23,7 +23,13 @@ function PublicShowcase({ username }) {
         <p className="text-sm font-semibold uppercase tracking-[0.2em] text-emerald-700">
           Project showcase
         </p>
-        <h1 className="mt-2 text-4xl font-semibold tracking-tight">@{username}</h1>
+        <h1 className="mt-2 text-4xl font-semibold tracking-tight">
+          {state.profile?.fullName || `@${username}`}
+        </h1>
+        <p className="mt-1 text-slate-500">
+          @{username}
+          {state.profile?.headline ? ` · ${state.profile.headline}` : ""}
+        </p>
 
         {state.loading && <p className="mt-10 text-slate-500">Loading…</p>}
         {state.error && (
