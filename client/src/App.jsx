@@ -1,52 +1,8 @@
 import { useEffect, useState } from "react";
-
-const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL || "/api"
-).replace(/\/+$/, "");
-const TOKEN_KEY = "vouchway_access_token";
+import { apiRequest, ApiError, TOKEN_KEY } from "./api.js";
+import ResumeWorkspace from "./ResumeWorkspace.jsx";
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const USERNAME_PATTERN = /^[a-z0-9_]+$/;
-
-class ApiError extends Error {
-  constructor(message, status) {
-    super(message);
-    this.name = "ApiError";
-    this.status = status;
-  }
-}
-
-async function apiRequest(path, { body, token, method = "GET" } = {}) {
-  const headers = { Accept: "application/json" };
-
-  if (body !== undefined) {
-    headers["Content-Type"] = "application/json";
-  }
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
-
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    method,
-    headers,
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-  });
-
-  let responseBody = null;
-  try {
-    responseBody = await response.json();
-  } catch {
-    responseBody = null;
-  }
-
-  if (!response.ok) {
-    throw new ApiError(
-      responseBody?.message || "The request could not be completed.",
-      response.status,
-    );
-  }
-
-  return responseBody;
-}
 
 function isValidPassword(password) {
   return (
@@ -677,13 +633,53 @@ function DashboardPage() {
   if (!user) return null;
 
   return (
-    <main className="dashboard-shell">
-      <Brand className="dashboard-brand" href="/dashboard" />
-      <h1 className="dashboard-username">@{user.username}</h1>
-      <button className="logout-button" type="button" onClick={handleLogout}>
-        Log out
-      </button>
-    </main>
+    <div className="dashboard-page">
+      <header className="dashboard-header">
+        <Brand className="dashboard-brand" href="/dashboard" />
+        <div className="dashboard-account">
+          <p className="dashboard-username">@{user.username}</p>
+          <button className="logout-button" type="button" onClick={handleLogout}>
+            Log out
+          </button>
+        </div>
+      </header>
+
+      <main className="dashboard-main">
+        <div className="dashboard-heading">
+          <h1>Your Workspace</h1>
+          <p>Choose a workspace to get started.</p>
+        </div>
+
+        <section className="dashboard-feature-grid" aria-label="Workspaces">
+          {user.role === "job_seeker" && (
+            <article className="dashboard-feature-card">
+              <span className="dashboard-feature-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none">
+                  <path
+                    d="M7.5 3.75h6.75l4.5 4.5v11.25a.75.75 0 01-.75.75h-10.5a.75.75 0 01-.75-.75V4.5a.75.75 0 01.75-.75z"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M14.25 3.75v4.5h4.5M9 12h6M9 15.5h6"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </span>
+              <h2>Resume Workspace</h2>
+              <p>Create, manage and download professional resumes.</p>
+              <a className="dashboard-feature-button" href="/dashboard/resumes">
+                Open Workspace
+              </a>
+            </article>
+          )}
+        </section>
+      </main>
+    </div>
   );
 }
 
@@ -782,6 +778,9 @@ function App() {
   if (path === "/register") return <RegistrationPage />;
   if (path === "/login") return <LoginPage />;
   if (path === "/dashboard") return <DashboardPage />;
+  if (path === "/dashboard/resumes" || path.startsWith("/dashboard/resumes/")) {
+    return <ResumeWorkspace />;
+  }
   if (path === "/") return <LandingPage />;
   return <LoginPage />;
 }

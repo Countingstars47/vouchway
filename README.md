@@ -4,7 +4,7 @@ AI-powered referrals for tech job seekers and verified employees in Bangladesh.
 
 ## Requirements
 
-- Node.js 20.19+ or 22.12+
+- Node.js 22.12+
 - npm 10+
 
 ## Getting started
@@ -17,8 +17,9 @@ npm install
 
 Copy `server/.env.example` to `server/.env` and set `MONGODB_URI` to your
 MongoDB Atlas connection string. The backend waits for a successful database
-connection before it starts listening. The client environment example is
-reserved for future API integration.
+connection before it starts listening. The frontend uses the same-origin
+`/api` path by default, which Vite proxies to the backend; deployments can
+override this with `VITE_API_BASE_URL`.
 
 Run the frontend and backend together:
 
@@ -53,12 +54,49 @@ The API health response is:
 The database health endpoint returns `{"status":"ok","database":"connected"}`
 when connected, or HTTP 503 when the database is disconnected.
 
+## Resume Workspace
+
+Resume Workspace is available to signed-in `job_seeker` accounts at
+`http://localhost:5173/dashboard/resumes`. Sign in first at `/login`; the
+workspace uses the existing session token and API client. Resumes are stored in
+MongoDB and are always scoped to the authenticated owner.
+Use **Download PDF** on a resume card to generate and download the latest saved
+version. Save editor changes before downloading to include them in the PDF.
+
+All resume endpoints require an `Authorization: Bearer <token>` header and the
+`job_seeker` role:
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| `POST` | `/api/resumes` | Create a resume; request body requires `title`. |
+| `GET` | `/api/resumes` | List the signed-in user's resumes, most recently updated first. |
+| `GET` | `/api/resumes/:id` | Get one resume owned by the signed-in user. |
+| `GET` | `/api/resumes/:id/pdf` | Generate and download an A4 PDF for an owned resume. |
+| `PATCH` | `/api/resumes/:id` | Partially update allowed resume fields or sections. |
+| `DELETE` | `/api/resumes/:id` | Delete one resume owned by the signed-in user. |
+
+Editable sections are `personalInfo`, `summary`, `education`,
+`workExperience`, `projects`, `skills` (`languages`, `frameworks`, and `tools`),
+and `achievements`. Repeatable sections are sent as arrays; updating an array
+replaces that section's entries. Unsupported fields are rejected, including
+protected fields such as `owner`.
+
+The PDF is generated on demand from the saved resume; no PDF file is stored.
+Puppeteer downloads a compatible Chrome for Testing during `npm install`.
+Linux deployments must provide Chrome's runtime shared libraries and fonts and
+should run the service as a non-root user with Chrome sandbox support. If the
+managed browser download is disabled, set `PUPPETEER_EXECUTABLE_PATH` to an
+installed compatible Chrome/Chromium executable.
+
 ## Project structure
 
 ```text
 client/                 React, Vite, and Tailwind CSS frontend
   src/
     App.jsx
+    ResumeWorkspace.jsx
+    ResumeWorkspace.css
+    api.js
     main.jsx
     index.css
 server/                 Express API
@@ -66,10 +104,20 @@ server/                 Express API
     config/
       db.js
     controllers/
+      resume.controller.js
+    models/
+      Resume.js
+    services/
+      resumePdf.service.js
+    templates/
+      resume/
+        professional.template.js
     middleware/
     routes/
+      resume.routes.js
     app.js
     server.js
 ```
 
-Authentication and real-time features are not configured in this starter.
+The resume API reuses the existing authentication and role authorization
+middleware. Real-time features are not configured.
