@@ -685,6 +685,11 @@ function DashboardPage({ showJobs = false }) {
       <Brand className="dashboard-brand" href="/dashboard" />
       <h1 className="dashboard-username">@{user.username}</h1>
       <a className="rounded-lg bg-indigo-700 px-5 py-3 font-semibold text-white" href="/jobs">Local Job Board</a>
+      {user.role === "job_seeker" && (
+        <a className="logout-button" href="/showcase" style={{ textDecoration: "none", display: "inline-block" }}>
+          My project showcase
+        </a>
+      )}
       <button className="logout-button" type="button" onClick={handleLogout}>
         Log out
       </button>
