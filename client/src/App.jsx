@@ -44,8 +44,14 @@ function AuthShell({ eyebrow, title, description, children }) {
     <main className="auth-page">
       <div className="auth-card">
         <aside className="auth-visual">
-          <div className="visual-orbit visual-orbit--large" aria-hidden="true" />
-          <div className="visual-orbit visual-orbit--small" aria-hidden="true" />
+          <div
+            className="visual-orbit visual-orbit--large"
+            aria-hidden="true"
+          />
+          <div
+            className="visual-orbit visual-orbit--small"
+            aria-hidden="true"
+          />
           <Brand className="brand--light" />
           <div className="auth-visual-copy">
             <p className="visual-kicker">CAREER CONNECTIONS, REIMAGINED</p>
@@ -54,7 +60,9 @@ function AuthShell({ eyebrow, title, description, children }) {
               A trusted path to the conversations that can shape your career.
             </p>
           </div>
-          <p className="visual-caption">Built around people. Powered by trust.</p>
+          <p className="visual-caption">
+            Built around people. Powered by trust.
+          </p>
         </aside>
 
         <section className="auth-panel">
@@ -157,7 +165,9 @@ function LoginPage() {
   const [fieldErrors, setFieldErrors] = useState({});
   const [errorMessage, setErrorMessage] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const registered = new URLSearchParams(window.location.search).get("registered");
+  const registered = new URLSearchParams(window.location.search).get(
+    "registered",
+  );
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -167,7 +177,10 @@ function LoginPage() {
     const errors = {};
     if (!normalizedEmail) {
       errors.email = "Enter your email address.";
-    } else if (normalizedEmail.length > 254 || !EMAIL_PATTERN.test(normalizedEmail)) {
+    } else if (
+      normalizedEmail.length > 254 ||
+      !EMAIL_PATTERN.test(normalizedEmail)
+    ) {
       errors.email = "Enter a valid email address.";
     }
     if (!password) errors.password = "Enter your password.";
@@ -229,7 +242,11 @@ function LoginPage() {
       )}
       <FormNotice>{errorMessage}</FormNotice>
       <form className="auth-form" onSubmit={handleSubmit} noValidate>
-        <FormField id="login-email" label="Email address" error={fieldErrors.email}>
+        <FormField
+          id="login-email"
+          label="Email address"
+          error={fieldErrors.email}
+        >
           <input
             id="login-email"
             className="text-input"
@@ -239,7 +256,9 @@ function LoginPage() {
             autoComplete="email"
             autoCapitalize="none"
             aria-invalid={Boolean(fieldErrors.email)}
-            aria-describedby={fieldErrors.email ? "login-email-error" : undefined}
+            aria-describedby={
+              fieldErrors.email ? "login-email-error" : undefined
+            }
             required
           />
         </FormField>
@@ -307,12 +326,14 @@ function RegistrationPage() {
       normalizedUsername.length > 30 ||
       !USERNAME_PATTERN.test(normalizedUsername)
     ) {
-      errors.username =
-        "Use 3–30 letters, numbers, or underscores.";
+      errors.username = "Use 3–30 letters, numbers, or underscores.";
     }
     if (!normalizedEmail) {
       errors.email = "Enter your email address.";
-    } else if (normalizedEmail.length > 254 || !EMAIL_PATTERN.test(normalizedEmail)) {
+    } else if (
+      normalizedEmail.length > 254 ||
+      !EMAIL_PATTERN.test(normalizedEmail)
+    ) {
       errors.email = "Enter a valid email address.";
     }
     if (!isValidPassword(form.password)) {
@@ -326,8 +347,7 @@ function RegistrationPage() {
       }
       if (!form.jobTitle.trim()) errors.jobTitle = "Enter your job title.";
       if (!isLinkedInProfile(form.linkedinProfile.trim())) {
-        errors.linkedinProfile =
-          "Enter a valid LinkedIn profile URL.";
+        errors.linkedinProfile = "Enter a valid LinkedIn profile URL.";
       }
     }
 
@@ -362,7 +382,9 @@ function RegistrationPage() {
         body,
       });
       if (typeof result?.user?.username !== "string") {
-        throw new Error("The registration response did not include a username.");
+        throw new Error(
+          "The registration response did not include a username.",
+        );
       }
       setSuccessUsername(result.user.username);
     } catch (error) {
@@ -387,14 +409,21 @@ function RegistrationPage() {
           <FormNotice kind="success">
             Your account @{successUsername} is ready.
           </FormNotice>
-          <a className="primary-button primary-button--link" href="/login?registered=true">
+          <a
+            className="primary-button primary-button--link"
+            href="/login?registered=true"
+          >
             Continue to sign in
           </a>
         </div>
       ) : (
         <>
           <FormNotice>{errorMessage}</FormNotice>
-          <form className="auth-form registration-form" onSubmit={handleSubmit} noValidate>
+          <form
+            className="auth-form registration-form"
+            onSubmit={handleSubmit}
+            noValidate
+          >
             <div className="form-row">
               <FormField
                 id="register-full-name"
@@ -405,11 +434,17 @@ function RegistrationPage() {
                   id="register-full-name"
                   className="text-input"
                   value={form.fullName}
-                  onChange={(event) => updateField("fullName", event.target.value)}
+                  onChange={(event) =>
+                    updateField("fullName", event.target.value)
+                  }
                   autoComplete="name"
                   maxLength={120}
                   aria-invalid={Boolean(fieldErrors.fullName)}
-                  aria-describedby={fieldErrors.fullName ? "register-full-name-error" : undefined}
+                  aria-describedby={
+                    fieldErrors.fullName
+                      ? "register-full-name-error"
+                      : undefined
+                  }
                   required
                 />
               </FormField>
@@ -423,13 +458,17 @@ function RegistrationPage() {
                   id="register-username"
                   className="text-input"
                   value={form.username}
-                  onChange={(event) => updateField("username", event.target.value)}
+                  onChange={(event) =>
+                    updateField("username", event.target.value)
+                  }
                   autoComplete="username"
                   autoCapitalize="none"
                   maxLength={30}
                   aria-invalid={Boolean(fieldErrors.username)}
                   aria-describedby={
-                    fieldErrors.username ? "register-username-error" : "register-username-hint"
+                    fieldErrors.username
+                      ? "register-username-error"
+                      : "register-username-hint"
                   }
                   required
                 />
@@ -450,15 +489,23 @@ function RegistrationPage() {
                 autoComplete="email"
                 autoCapitalize="none"
                 aria-invalid={Boolean(fieldErrors.email)}
-                aria-describedby={fieldErrors.email ? "register-email-error" : undefined}
+                aria-describedby={
+                  fieldErrors.email ? "register-email-error" : undefined
+                }
                 required
               />
             </FormField>
 
             <div className="form-field">
               <span className="field-label">Account type</span>
-              <div className="role-options" role="radiogroup" aria-label="Account type">
-                <label className={`role-option${form.role === "job_seeker" ? " role-option--selected" : ""}`}>
+              <div
+                className="role-options"
+                role="radiogroup"
+                aria-label="Account type"
+              >
+                <label
+                  className={`role-option${form.role === "job_seeker" ? " role-option--selected" : ""}`}
+                >
                   <input
                     type="radio"
                     name="account-type"
@@ -466,13 +513,17 @@ function RegistrationPage() {
                     checked={form.role === "job_seeker"}
                     onChange={() => updateField("role", "job_seeker")}
                   />
-                  <span className="role-option-icon" aria-hidden="true">S</span>
+                  <span className="role-option-icon" aria-hidden="true">
+                    S
+                  </span>
                   <span>
                     <strong>Job seeker</strong>
                     <small>Find your next opportunity</small>
                   </span>
                 </label>
-                <label className={`role-option${form.role === "referrer" ? " role-option--selected" : ""}`}>
+                <label
+                  className={`role-option${form.role === "referrer" ? " role-option--selected" : ""}`}
+                >
                   <input
                     type="radio"
                     name="account-type"
@@ -480,7 +531,9 @@ function RegistrationPage() {
                     checked={form.role === "referrer"}
                     onChange={() => updateField("role", "referrer")}
                   />
-                  <span className="role-option-icon" aria-hidden="true">R</span>
+                  <span className="role-option-icon" aria-hidden="true">
+                    R
+                  </span>
                   <span>
                     <strong>Referrer</strong>
                     <small>Help others move forward</small>
@@ -500,12 +553,16 @@ function RegistrationPage() {
                     id="register-company-id"
                     className="text-input"
                     value={form.companyId}
-                    onChange={(event) => updateField("companyId", event.target.value)}
+                    onChange={(event) =>
+                      updateField("companyId", event.target.value)
+                    }
                     autoCapitalize="none"
                     maxLength={24}
                     aria-invalid={Boolean(fieldErrors.companyId)}
                     aria-describedby={
-                      fieldErrors.companyId ? "register-company-id-error" : undefined
+                      fieldErrors.companyId
+                        ? "register-company-id-error"
+                        : undefined
                     }
                     required
                   />
@@ -519,12 +576,16 @@ function RegistrationPage() {
                     id="register-job-title"
                     className="text-input"
                     value={form.jobTitle}
-                    onChange={(event) => updateField("jobTitle", event.target.value)}
+                    onChange={(event) =>
+                      updateField("jobTitle", event.target.value)
+                    }
                     autoComplete="organization-title"
                     maxLength={120}
                     aria-invalid={Boolean(fieldErrors.jobTitle)}
                     aria-describedby={
-                      fieldErrors.jobTitle ? "register-job-title-error" : undefined
+                      fieldErrors.jobTitle
+                        ? "register-job-title-error"
+                        : undefined
                     }
                     required
                   />
@@ -546,7 +607,9 @@ function RegistrationPage() {
                     placeholder="https://www.linkedin.com/in/you"
                     aria-invalid={Boolean(fieldErrors.linkedinProfile)}
                     aria-describedby={
-                      fieldErrors.linkedinProfile ? "register-linkedin-error" : undefined
+                      fieldErrors.linkedinProfile
+                        ? "register-linkedin-error"
+                        : undefined
                     }
                     required
                   />
@@ -566,7 +629,11 @@ function RegistrationPage() {
               At least 8 characters, including a letter and a number.
             </p>
 
-            <button className="primary-button" type="submit" disabled={isLoading}>
+            <button
+              className="primary-button"
+              type="submit"
+              disabled={isLoading}
+            >
               {isLoading ? (
                 <>
                   <span className="button-spinner" aria-hidden="true" />
@@ -611,10 +678,7 @@ function DashboardPage() {
       })
       .catch((error) => {
         if (!active) return;
-        if (
-          error instanceof ApiError &&
-          [401, 403].includes(error.status)
-        ) {
+        if (error instanceof ApiError && [401, 403].includes(error.status)) {
           window.sessionStorage.removeItem(TOKEN_KEY);
         }
         window.location.replace("/login");
@@ -638,7 +702,11 @@ function DashboardPage() {
         <Brand className="dashboard-brand" href="/dashboard" />
         <div className="dashboard-account">
           <p className="dashboard-username">@{user.username}</p>
-          <button className="logout-button" type="button" onClick={handleLogout}>
+          <button
+            className="logout-button"
+            type="button"
+            onClick={handleLogout}
+          >
             Log out
           </button>
         </div>
