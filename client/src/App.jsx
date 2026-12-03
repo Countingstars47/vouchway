@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
+import JobBoard from "./JobBoard";
 
 const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL || "/api"
@@ -631,7 +632,7 @@ function RegistrationPage() {
   );
 }
 
-function DashboardPage() {
+function DashboardPage({ showJobs = false }) {
   const [user, setUser] = useState(null);
 
   useEffect(() => {
@@ -674,12 +675,16 @@ function DashboardPage() {
     window.location.replace("/login");
   }
 
+  const jobRequest = useCallback((path, options = {}) => apiRequest(path, { ...options, token: window.sessionStorage.getItem(TOKEN_KEY) }), []);
+
   if (!user) return null;
+  if (showJobs) return <JobBoard user={user} request={jobRequest} onLogout={handleLogout} />;
 
   return (
     <main className="dashboard-shell">
       <Brand className="dashboard-brand" href="/dashboard" />
       <h1 className="dashboard-username">@{user.username}</h1>
+      <a className="rounded-lg bg-indigo-700 px-5 py-3 font-semibold text-white" href="/jobs">Local Job Board</a>
       <button className="logout-button" type="button" onClick={handleLogout}>
         Log out
       </button>
@@ -782,6 +787,7 @@ function App() {
   if (path === "/register") return <RegistrationPage />;
   if (path === "/login") return <LoginPage />;
   if (path === "/dashboard") return <DashboardPage />;
+  if (path === "/jobs") return <DashboardPage showJobs />;
   if (path === "/") return <LandingPage />;
   return <LoginPage />;
 }
