@@ -2,7 +2,8 @@ import "./common.css";
 import { logout } from "./session.js";
 
 // Same header and page layout as the dashboard, used by the profile and admin pages.
-export default function PageShell({ user, title, description, children }) {
+// Leave out `title` to skip the big heading (a page can lay out its own).
+export default function PageShell({ user, title, description, backLink, children }) {
   // The same links as the dashboard header, minus the page you are on.
   const currentPath = window.location.pathname.replace(/\/+$/, "");
   const links = [
@@ -38,10 +39,17 @@ export default function PageShell({ user, title, description, children }) {
       </header>
 
       <main className="dashboard-main">
-        <div className="dashboard-heading">
-          <h1>{title}</h1>
-          {description && <p>{description}</p>}
-        </div>
+        {(title || backLink) && (
+          <div className="dashboard-heading">
+            {backLink && (
+              <a className="cw-back" href={backLink.href}>
+                ← {backLink.label}
+              </a>
+            )}
+            {title && <h1>{title}</h1>}
+            {description && <p>{description}</p>}
+          </div>
+        )}
         {children}
       </main>
     </div>
