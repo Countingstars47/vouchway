@@ -3,6 +3,8 @@ import { createRoot } from "react-dom/client";
 import App from "./App.jsx";
 import PublicShowcase from "./showcase/PublicShowcase.jsx";
 import ShowcaseManager from "./showcase/ShowcaseManager.jsx";
+import ProfilePage from "./common/ProfilePage.jsx";
+import AdminPage from "./common/AdminPage.jsx";
 import "./index.css";
 
 // Minimal path routing (no router dependency yet).
@@ -11,6 +13,9 @@ function Root() {
   const publicMatch = path.match(/^\/u\/([^/]+)\/?$/);
   if (publicMatch) return <PublicShowcase username={decodeURIComponent(publicMatch[1])} />;
   if (path === "/showcase") return <ShowcaseManager />;
+  const cleanPath = path.replace(/\/+$/, "");
+  if (cleanPath === "/dashboard/profile") return <ProfilePage />;
+  if (cleanPath === "/admin") return <AdminPage />;
   return <App />;
 }
 

@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { apiRequest, ApiError, TOKEN_KEY } from "./api.js";
 import ResumeWorkspace from "./ResumeWorkspace.jsx";
+import CompanySelect from "./common/CompanySelect.jsx";
+import { AccountLinks, DashboardNotice } from "./common/AccountLinks.jsx";
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const USERNAME_PATTERN = /^[a-z0-9_]+$/;
 
@@ -200,6 +202,7 @@ function LoginPage() {
       }
 
       window.sessionStorage.setItem(TOKEN_KEY, loginResult.token);
+      let role;
       try {
         const verification = await apiRequest("/auth/me", {
           token: loginResult.token,
@@ -207,6 +210,7 @@ function LoginPage() {
         if (typeof verification?.user?.username !== "string") {
           throw new Error("Your account details could not be verified.");
         }
+        role = verification.user.role;
       } catch (verificationError) {
         if (
           verificationError instanceof ApiError &&
@@ -217,7 +221,7 @@ function LoginPage() {
         throw verificationError;
       }
 
-      window.location.assign("/dashboard");
+      window.location.assign(role === "admin" ? "/admin" : "/dashboard");
     } catch (error) {
       setErrorMessage(
         error instanceof ApiError
@@ -343,7 +347,7 @@ function RegistrationPage() {
 
     if (form.role === "referrer") {
       if (!/^[\da-f]{24}$/i.test(form.companyId.trim())) {
-        errors.companyId = "Enter a valid 24-character company ID.";
+        errors.companyId = "Choose your company from the list.";
       }
       if (!form.jobTitle.trim()) errors.jobTitle = "Enter your job title.";
       if (!isLinkedInProfile(form.linkedinProfile.trim())) {
@@ -546,25 +550,22 @@ function RegistrationPage() {
               <div className="referrer-fields">
                 <FormField
                   id="register-company-id"
-                  label="Company ID"
+                  label="Company"
+                  hint="Not listed? Ask an admin to add your company."
                   error={fieldErrors.companyId}
                 >
-                  <input
+                  <CompanySelect
                     id="register-company-id"
-                    className="text-input"
                     value={form.companyId}
                     onChange={(event) =>
                       updateField("companyId", event.target.value)
                     }
-                    autoCapitalize="none"
-                    maxLength={24}
-                    aria-invalid={Boolean(fieldErrors.companyId)}
-                    aria-describedby={
+                    invalid={Boolean(fieldErrors.companyId)}
+                    describedBy={
                       fieldErrors.companyId
                         ? "register-company-id-error"
-                        : undefined
+                        : "register-company-id-hint"
                     }
-                    required
                   />
                 </FormField>
                 <FormField
@@ -674,6 +675,10 @@ function DashboardPage() {
         if (typeof result?.user?.username !== "string") {
           throw new ApiError("Account details could not be verified.", 401);
         }
+        if (result.user.role === "admin") {
+          window.location.replace("/admin");
+          return;
+        }
         setUser(result.user);
       })
       .catch((error) => {
@@ -702,6 +707,7 @@ function DashboardPage() {
         <Brand className="dashboard-brand" href="/dashboard" />
         <div className="dashboard-account">
           <p className="dashboard-username">@{user.username}</p>
+          <AccountLinks user={user} />
           <button
             className="logout-button"
             type="button"
@@ -717,6 +723,7 @@ function DashboardPage() {
           <h1>Your Workspace</h1>
           <p>Choose a workspace to get started.</p>
         </div>
+        <DashboardNotice user={user} />
 
         <section className="dashboard-feature-grid" aria-label="Workspaces">
           {user.role === "job_seeker" && (
