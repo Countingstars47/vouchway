@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { apiRequest, ApiError, TOKEN_KEY } from "./api.js";
 import ResumeWorkspace from "./ResumeWorkspace.jsx";
 import CompanySelect from "./common/CompanySelect.jsx";
 import { AccountLinks, DashboardNotice } from "./common/AccountLinks.jsx";
+import JobBoard from "./JobBoard";
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const USERNAME_PATTERN = /^[a-z0-9_]+$/;
 
@@ -655,7 +656,7 @@ function RegistrationPage() {
   );
 }
 
-function DashboardPage() {
+function DashboardPage({ showJobs = false }) {
   const [user, setUser] = useState(null);
 
   useEffect(() => {
@@ -699,7 +700,10 @@ function DashboardPage() {
     window.location.replace("/login");
   }
 
+  const jobRequest = useCallback((path, options = {}) => apiRequest(path, { ...options, token: window.sessionStorage.getItem(TOKEN_KEY) }), []);
+
   if (!user) return null;
+  if (showJobs) return <JobBoard user={user} request={jobRequest} onLogout={handleLogout} />;
 
   return (
     <div className="dashboard-page">
@@ -768,6 +772,25 @@ function DashboardPage() {
               <p>Add your projects and share a public page with recruiters.</p>
               <a className="dashboard-feature-button" href="/showcase">
                 Open Showcase
+              </a>
+            </article>
+          )}
+          {["job_seeker", "referrer"].includes(user.role) && (
+            <article className="dashboard-feature-card">
+              <span className="dashboard-feature-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none">
+                  <path
+                    d="M4.5 7.5h15v11a.75.75 0 01-.75.75H5.25a.75.75 0 01-.75-.75v-11zM9 7.5V5.25h6V7.5"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </span>
+              <h2>Local Job Board</h2>
+              <p>Browse local opportunities or manage your job postings.</p>
+              <a className="dashboard-feature-button" href="/jobs">
+                Open Job Board
               </a>
             </article>
           )}
@@ -872,6 +895,7 @@ function App() {
   if (path === "/register") return <RegistrationPage />;
   if (path === "/login") return <LoginPage />;
   if (path === "/dashboard") return <DashboardPage />;
+  if (path === "/jobs") return <DashboardPage showJobs />;
   if (path === "/dashboard/resumes" || path.startsWith("/dashboard/resumes/")) {
     return <ResumeWorkspace />;
   }
