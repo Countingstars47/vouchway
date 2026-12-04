@@ -1,0 +1,17 @@
+const express = require('express');
+const { authenticateToken } = require('../middleware/auth.middleware');
+const { authorizeRoles, requireApprovedReferrer } = require('../middleware/authorization.middleware');
+const jobs = require('../controllers/job.controller');
+const router = express.Router();
+const seeker = authorizeRoles('job_seeker');
+router.use(authenticateToken);
+router.get('/', seeker, jobs.list);
+router.post('/', requireApprovedReferrer, jobs.create);
+router.get('/mine', requireApprovedReferrer, jobs.mine);
+router.get('/saved', seeker, jobs.saved);
+router.get('/:id', seeker, jobs.detail);
+router.put('/:id', requireApprovedReferrer, jobs.update);
+router.patch('/:id/close', requireApprovedReferrer, jobs.close);
+router.post('/:id/save', seeker, jobs.save);
+router.delete('/:id/save', seeker, jobs.remove);
+module.exports = router;
