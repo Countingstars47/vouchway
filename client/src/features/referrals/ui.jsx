@@ -1,0 +1,298 @@
+import { useState } from "react";
+import { referralApi } from "./api.js";
+
+// Limits from Assignment 1 (the server checks them too).
+export const LIMITS = {
+  maxWaiting: 5,
+  answerWords: 100,
+  resumeBytes: 2 * 1024 * 1024,
+  jobTitleMax: 120,
+  jobDescriptionMax: 5000,
+  responseMax: 500,
+  declineReasonMin: 10,
+};
+
+export function countWords(text) {
+  const trimmed = String(text || "").trim();
+  return trimmed ? trimmed.split(/\s+/).length : 0;
+}
+
+export function todayInDhaka() {
+  return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Dhaka" });
+}
+
+export function formatDate(value, withYear = true) {
+  if (!value) return "";
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T00:00:00`) : new Date(value);
+  return date.toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(withYear ? { year: "numeric" } : {}) });
+}
+
+export function formatBytes(bytes) {
+  if (bytes >= 1024 * 1024) return `${(Math.ceil((bytes / 1024 / 1024) * 100) / 100).toFixed(2)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+export const initials = (name = "") =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join("");
+
+const PATHS = {
+  plus: "M12 5v14M5 12h14",
+  check: "M5 12.5l4.5 4.5L19 7.5",
+  send: "M4 12l16-8-6 16-2.5-6.5L4 12z",
+  copy: "M9 9h10v10H9zM5 15V5h10",
+  trash: "M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12",
+  edit: "M4 20h4L19 9l-4-4L4 16v4z",
+  file: "M7 3h7l5 5v13H7zM14 3v5h5",
+  upload: "M12 16V5M7 10l5-5 5 5M5 19h14",
+  link: "M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1",
+  calendar: "M5 6h14v14H5zM5 10h14M9 4v4M15 4v4",
+  shield: "M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3zM9 12l2 2 4-4",
+  clock: "M12 7v5l3 2M12 21a9 9 0 110-18 9 9 0 010 18z",
+  mail: "M4 6h16v12H4zM4 7l8 6 8-6",
+  arrowLeft: "M19 12H5M11 6l-6 6 6 6",
+  arrowRight: "M5 12h14M13 6l6 6-6 6",
+  building: "M5 21V4h9v17M14 9h5v12M8 8h3M8 12h3M8 16h3M3 21h18",
+  alert: "M12 8v5M12 16.5v.5M10.3 4.3L2.6 18a2 2 0 001.7 3h15.4a2 2 0 001.7-3L13.7 4.3a2 2 0 00-3.4 0z",
+  search: "M11 18a7 7 0 110-14 7 7 0 010 14zM20 20l-4-4",
+  external: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
+};
+
+export function Icon({ name, className = "rr-icon" }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d={PATHS[name]} stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+const STATUS = {
+  draft: { label: "Draft", tone: "draft" },
+  sent: { label: "Waiting for answer", tone: "waiting" },
+  accepted: { label: "Accepted", tone: "good" },
+  declined: { label: "Declined", tone: "bad" },
+  expired: { label: "Expired", tone: "muted" },
+};
+
+// `forReferrer` words a waiting request from the referrer's side.
+export function StatusChip({ status, forReferrer = false }) {
+  const info = STATUS[status] || STATUS.draft;
+  const label = forReferrer && status === "sent" ? "Needs your answer" : info.label;
+  return <span className={`rr-chip rr-chip--${info.tone}`}>{label}</span>;
+}
+
+export function daysAgo(value) {
+  const days = Math.floor((Date.now() - new Date(value).getTime()) / 864e5);
+  if (days <= 0) return "today";
+  if (days === 1) return "yesterday";
+  return `${days} days ago`;
+}
+
+// The referrer's answer, shown to both sides.
+export function AnswerNote({ request, viewer }) {
+  if (request.status !== "accepted" && request.status !== "declined") return null;
+  const accepted = request.status === "accepted";
+  const who = viewer === "referrer" ? "You" : request.referrer?.fullName || "The referrer";
+  return (
+    <div className={`rr-answer rr-answer--${accepted ? "good" : "bad"}`} role="status">
+      <span className="rr-answer-icon">
+        <Icon name={accepted ? "check" : "alert"} />
+      </span>
+      <div>
+        <strong>
+          {who} {accepted ? "accepted" : "declined"} this request
+          {request.answeredAt && <span className="rr-answer-date"> · {formatDate(request.answeredAt)}</span>}
+        </strong>
+        {request.responseMessage ? (
+          <p className="rr-pre">
+            <span className="rr-answer-label">{accepted ? "Note" : "Reason"}:</span> {request.responseMessage}
+          </p>
+        ) : (
+          accepted && viewer !== "referrer" && <p>They will refer you for this job.</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function Notice({ tone = "error", children, onClose }) {
+  if (!children) return null;
+  return (
+    <div className={`rr-notice rr-notice--${tone}`} role={tone === "error" ? "alert" : "status"}>
+      <Icon name={tone === "error" ? "alert" : "check"} className="rr-icon rr-icon--small" />
+      <span>{children}</span>
+      {onClose && (
+        <button type="button" className="rr-notice-close" onClick={onClose} aria-label="Dismiss">
+          ×
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function Avatar({ name, size = "" }) {
+  return (
+    <span className={`rr-avatar ${size ? `rr-avatar--${size}` : ""}`} aria-hidden="true">
+      {initials(name) || "?"}
+    </span>
+  );
+}
+
+// The resume as a small page: Cloudinary's first-page image, or a PDF sheet.
+export function ResumeThumb({ resume, large = false, filePath }) {
+  const [broken, setBroken] = useState(false);
+  const [error, setError] = useState("");
+  if (!resume) return null;
+
+  const open = () => referralApi.openResume(resume, filePath).catch((reason) => setError(reason.message));
+  return (
+    <div className={`rr-resume ${large ? "rr-resume--large" : ""}`}>
+      <button type="button" className="rr-resume-page" onClick={open} title="Open the PDF">
+        {resume.previewUrl && !broken ? (
+          <img src={resume.previewUrl} alt={`First page of ${resume.originalName}`} onError={() => setBroken(true)} />
+        ) : (
+          <span className="rr-resume-sheet" aria-hidden="true">
+            <span className="rr-resume-tag">PDF</span>
+            <i />
+            <i />
+            <i />
+            <i />
+          </span>
+        )}
+      </button>
+      <div className="rr-resume-meta">
+        <strong title={resume.originalName}>{resume.originalName}</strong>
+        <span>{formatBytes(resume.bytes)}</span>
+        <button type="button" className="rr-text-button" onClick={open}>
+          Open PDF <Icon name="external" className="rr-icon rr-icon--tiny" />
+        </button>
+        {error && <span className="rr-field-error">{error}</span>}
+      </div>
+    </div>
+  );
+}
+
+function host(url) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+}
+
+function Placeholder({ children }) {
+  return <span className="rr-packet-empty">{children}</span>;
+}
+
+// What the referrer will receive. Used live in the builder and on the request page.
+// `resumePath` is set in the referrer's inbox, where the resume is opened through the request.
+export function PacketPreview({ request, seekerName, compact = false, resumePath }) {
+  const about = request.seeker ? [request.seeker.headline, request.seeker.city].filter(Boolean).join(" · ") : "";
+  const { company, referrer, resume } = request;
+  return (
+    <article className={`rr-packet ${compact ? "rr-packet--compact" : ""}`} aria-label="Referral request preview">
+      <header className="rr-packet-to">
+        <span className="rr-packet-label">To</span>
+        {referrer ? (
+          <div className="rr-packet-person">
+            <Avatar name={referrer.fullName} size="small" />
+            <div>
+              <strong>
+                {referrer.fullName}
+                <Icon name="shield" className="rr-icon rr-icon--tiny rr-verified" />
+              </strong>
+              <span>
+                {[referrer.jobTitle, referrer.team && `${referrer.team} team`].filter(Boolean).join(" · ")}
+                {company ? ` · ${company.name}` : ""}
+              </span>
+            </div>
+          </div>
+        ) : (
+          <Placeholder>{company ? `A verified referrer at ${company.name}` : "Choose a company and referrer"}</Placeholder>
+        )}
+      </header>
+
+      <section className="rr-packet-job">
+        <span className="rr-packet-label">Referral for</span>
+        <h3>{request.jobTitle || <Placeholder>Job title</Placeholder>}</h3>
+        {request.jobLink && (
+          <a href={request.jobLink} target="_blank" rel="noreferrer noopener" className="rr-packet-link">
+            <Icon name="link" className="rr-icon rr-icon--tiny" /> {host(request.jobLink)}
+          </a>
+        )}
+        {request.jobDescription ? (
+          <p className={compact ? "rr-clamp" : "rr-pre"}>{request.jobDescription}</p>
+        ) : (
+          <p>
+            <Placeholder>Job description</Placeholder>
+          </p>
+        )}
+      </section>
+
+      <section className="rr-packet-from">
+        <span className="rr-packet-label">From {seekerName}</span>
+        {about && <p className="rr-packet-about">{about}</p>}
+        <div className="rr-packet-facts">
+          {resume ? <ResumeThumb resume={resume} filePath={resumePath} /> : <Placeholder>Resume PDF</Placeholder>}
+          <dl>
+            <div>
+              <dt>
+                <Icon name="link" className="rr-icon rr-icon--tiny" /> Project
+              </dt>
+              <dd>
+                {request.projectLink ? (
+                  <a href={request.projectLink} target="_blank" rel="noreferrer noopener">
+                    {host(request.projectLink)}
+                  </a>
+                ) : (
+                  <Placeholder>Project link</Placeholder>
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt>
+                <Icon name="calendar" className="rr-icon rr-icon--tiny" /> Can join from
+              </dt>
+              <dd>{request.earliestStartDate ? formatDate(request.earliestStartDate) : <Placeholder>Start date</Placeholder>}</dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+
+      <section className="rr-packet-answers">
+        {[
+          ["Why this job?", request.whyThisJob],
+          ["One achievement that fits this job", request.achievement],
+        ].map(([question, answer]) => (
+          <div key={question} className="rr-packet-answer">
+            <h4>{question}</h4>
+            {answer ? <p className={compact ? "rr-clamp" : "rr-pre"}>{answer}</p> : <Placeholder>Up to 100 words</Placeholder>}
+          </div>
+        ))}
+      </section>
+    </article>
+  );
+}
+
+// "2 of 5 waiting" as five slots.
+export function WaitingMeter({ waiting, maxWaiting = LIMITS.maxWaiting }) {
+  return (
+    <div className="rr-meter" aria-label={`${waiting} of ${maxWaiting} requests waiting for an answer`}>
+      <div className="rr-meter-slots" aria-hidden="true">
+        {Array.from({ length: maxWaiting }, (_, index) => (
+          <span key={index} className={index < waiting ? "is-used" : ""} />
+        ))}
+      </div>
+      <p>
+        <strong>
+          {waiting} of {maxWaiting}
+        </strong>{" "}
+        waiting for an answer
+      </p>
+    </div>
+  );
+}

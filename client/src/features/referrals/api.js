@@ -1,0 +1,60 @@
+import { API_BASE_URL, ApiError, apiBlob } from "../../api.js";
+import { authRequest, getToken, logout } from "../../common/session.js";
+
+// Thin wrappers around the Referral Request Builder API (/api/referrals).
+export const referralApi = {
+  companies: () => authRequest("/referrals/companies"),
+  referrers: (companyId) => authRequest(`/referrals/companies/${companyId}/referrers`),
+  resumes: () => authRequest("/referrals/resumes"),
+  list: (status) => authRequest(`/referrals${status ? `?status=${status}` : ""}`),
+  get: (id) => authRequest(`/referrals/${id}`),
+  create: (body) => authRequest("/referrals", { method: "POST", body }),
+  update: (id, body) => authRequest(`/referrals/${id}`, { method: "PUT", body }),
+  remove: (id) => authRequest(`/referrals/${id}`, { method: "DELETE" }),
+  send: (id) => authRequest(`/referrals/${id}/send`, { method: "POST" }),
+  copy: (id) => authRequest(`/referrals/${id}/copy`, { method: "POST" }),
+
+  // Referrer Inbox (verified referrers)
+  inbox: (status = "sent") => authRequest(`/referrals/inbox?status=${status}`),
+  inboxGet: (id) => authRequest(`/referrals/inbox/${id}`),
+  accept: (id, message) => authRequest(`/referrals/inbox/${id}/accept`, { method: "POST", body: { message } }),
+  decline: (id, message) => authRequest(`/referrals/inbox/${id}/decline`, { method: "POST", body: { message } }),
+
+  // The PDF is sent as the request body itself (not JSON).
+  async uploadResume(file) {
+    const response = await fetch(`${API_BASE_URL}/referrals/resumes`, {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/pdf",
+        "X-File-Name": encodeURIComponent(file.name),
+        Authorization: `Bearer ${getToken()}`,
+      },
+      body: file,
+    });
+    const result = await response.json().catch(() => null);
+    if (response.status === 401) logout();
+    if (!response.ok) throw new ApiError(result?.message || "The resume could not be uploaded.", response.status);
+    return result;
+  },
+
+  // Opens a resume. Cloudinary files have their own link; database files are fetched with the token.
+  // `path` is the API path of the file (the seeker's own, or the one attached to a request in the inbox).
+  async openResume(resume, path = `/referrals/resumes/${resume._id}/file`) {
+    if (resume.url) {
+      window.open(resume.url, "_blank", "noopener");
+      return;
+    }
+    const tab = window.open("", "_blank");
+    try {
+      const blob = await apiBlob(path, { token: getToken() });
+      const link = URL.createObjectURL(blob);
+      if (tab) tab.location.href = link;
+      else window.location.href = link;
+      setTimeout(() => URL.revokeObjectURL(link), 60_000);
+    } catch (error) {
+      tab?.close();
+      throw error;
+    }
+  },
+};
