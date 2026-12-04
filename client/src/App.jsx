@@ -4,6 +4,7 @@ import ResumeWorkspace from "./ResumeWorkspace.jsx";
 import CompanySelect from "./common/CompanySelect.jsx";
 import { AccountLinks, DashboardNotice } from "./common/AccountLinks.jsx";
 import CodingDashboardCard from "./features/coding/DashboardCard.jsx";
+import ReferralDashboardCard from "./features/referrals/DashboardCard.jsx";
 import JobBoard from "./JobBoard";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -797,6 +798,7 @@ function DashboardPage({ showJobs = false }) {
             </article>
           )}
           <CodingDashboardCard user={user} />
+          <ReferralDashboardCard user={user} />
         </section>
       </main>
     </div>
