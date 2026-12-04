@@ -752,6 +752,25 @@ function DashboardPage() {
               </a>
             </article>
           )}
+          {user.role === "job_seeker" && (
+            <article className="dashboard-feature-card">
+              <span className="dashboard-feature-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none">
+                  <path
+                    d="M4.5 7.5h15v11a.75.75 0 01-.75.75H5.25a.75.75 0 01-.75-.75v-11zM9 7.5V5.25h6V7.5"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </span>
+              <h2>My project showcase</h2>
+              <p>Add your projects and share a public page with recruiters.</p>
+              <a className="dashboard-feature-button" href="/showcase">
+                Open Showcase
+              </a>
+            </article>
+          )}
         </section>
       </main>
     </div>
