@@ -1,24 +1,16 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import PageShell from "../../common/PageShell.jsx";
-import { companiesApi, problemApi } from "./api.js";
-import {
-  AuthorLine,
-  BookmarkButton,
-  DifficultyBadge,
-  Notice,
-  SavedCount,
-  TopicChips,
-  errorText,
-} from "./ui.jsx";
+import { problemApi } from "./api.js";
+import { BookmarkButton, DifficultyText, Icon, Notice, TopicChips, VerifiedMark, errorText } from "./ui.jsx";
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 15;
 const DIFFICULTIES = ["Easy", "Medium", "Hard"];
-const SORT_LABELS = {
-  newest: "Newest first",
+const SORTS = {
+  newest: "Newest",
   saved: "Most saved",
   easiest: "Easiest first",
   hardest: "Hardest first",
-  oldest: "Oldest first",
+  oldest: "Oldest",
 };
 
 // Filters live in the address bar, so a filtered list can be refreshed, shared or returned to.
@@ -29,7 +21,7 @@ function readFilters() {
     difficulty: (params.get("difficulty") || "").split(",").filter((value) => DIFFICULTIES.includes(value)),
     topic: params.get("topic") || "",
     company: params.get("company") || "",
-    sort: SORT_LABELS[params.get("sort")] ? params.get("sort") : "newest",
+    sort: SORTS[params.get("sort")] ? params.get("sort") : "newest",
     view: ["saved", "mine"].includes(params.get("view")) ? params.get("view") : "all",
     page: Math.max(1, Number.parseInt(params.get("page"), 10) || 1),
   };
@@ -48,61 +40,131 @@ function writeFilters(filters) {
   window.history.replaceState(null, "", `/problems${query ? `?${query}` : ""}`);
 }
 
+function FacetButton({ active, count, onClick, children, dot }) {
+  return (
+    <button type="button" className={`pb-facet-item${active ? " pb-facet-item--on" : ""}`} aria-pressed={active} onClick={onClick}>
+      {dot && <span className={`pb-dot pb-dot--${dot}`} aria-hidden="true" />}
+      <span className="pb-facet-label">{children}</span>
+      <span className="pb-facet-count">{count}</span>
+    </button>
+  );
+}
+
+function Sidebar({ user, facets, filters, update, toggleDifficulty }) {
+  const views = [["all", "All problems", facets?.total]];
+  if (user.role === "job_seeker") views.push(["saved", "Saved", facets?.saved]);
+  if (user.role === "referrer") views.push(["mine", "My problems", facets?.mine]);
+
+  const topics = facets
+    ? Object.entries(facets.topics).filter(([, count]) => count > 0).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    : [];
+
+  return (
+    <aside className="pb-sidebar" aria-label="Filters">
+      <nav className="pb-facet pb-views">
+        {views.map(([key, label, count]) => (
+          <FacetButton key={key} active={filters.view === key} count={count ?? "–"} onClick={() => update({ view: key })}>
+            {label}
+          </FacetButton>
+        ))}
+      </nav>
+
+      <section className="pb-facet">
+        <h3>Difficulty</h3>
+        {DIFFICULTIES.map((value) => (
+          <FacetButton
+            key={value}
+            dot={value.toLowerCase()}
+            active={filters.difficulty.includes(value)}
+            count={facets?.difficulties[value] ?? "–"}
+            onClick={() => toggleDifficulty(value)}
+          >
+            {value}
+          </FacetButton>
+        ))}
+      </section>
+
+      <section className="pb-facet">
+        <h3>Topics</h3>
+        {topics.map(([topic, count]) => (
+          <FacetButton key={topic} active={filters.topic === topic} count={count} onClick={() => update({ topic: filters.topic === topic ? "" : topic })}>
+            {topic}
+          </FacetButton>
+        ))}
+        {facets && topics.length === 0 && <p className="pb-facet-empty">No topics yet</p>}
+      </section>
+
+      <section className="pb-facet">
+        <h3>Companies</h3>
+        {(facets?.companies || []).map((company) => (
+          <FacetButton
+            key={company._id}
+            active={filters.company === company._id}
+            count={company.count}
+            onClick={() => update({ company: filters.company === company._id ? "" : company._id })}
+          >
+            {company.name}
+          </FacetButton>
+        ))}
+        {facets && facets.companies.length === 0 && <p className="pb-facet-empty">No companies yet</p>}
+      </section>
+    </aside>
+  );
+}
+
 function ProblemRow({ problem, user, onSavedChange }) {
   return (
-    <li className="pb-row">
-      <div className="pb-row-main">
-        <div className="pb-row-title">
-          <h3>
-            {/* The link covers the whole row (see .pb-row-link::after in coding.css). */}
-            <a className="pb-row-link" href={`/problems/${problem.slug}`}>
-              {problem.title}
-            </a>
-          </h3>
-          <DifficultyBadge value={problem.difficulty} />
+    <div className="pb-row" role="row">
+      {user.role === "job_seeker" && (
+        <div className="pb-cell pb-cell--save" role="cell">
+          <BookmarkButton key={`${problem._id}-${problem.bookmarked}`} problem={problem} variant="icon" onChange={onSavedChange} />
         </div>
-        <AuthorLine author={problem.author} company={problem.company} />
-        <TopicChips topics={problem.topics} />
+      )}
+      <div className="pb-cell pb-cell--title" role="cell">
+        {/* The link covers the whole row (see .pb-row-link::after). */}
+        <a className="pb-row-link" href={`/problems/${problem.slug}`}>
+          {problem.title}
+        </a>
+        <TopicChips topics={problem.topics} small />
       </div>
-      <div className="pb-row-side">
-          <span className="pb-row-tests" title="Hidden test cases used for grading">
-            {problem.hiddenTestCount} hidden test{problem.hiddenTestCount === 1 ? "" : "s"}
-          </span>
-          {user.role === "job_seeker" ? (
-            <BookmarkButton
-              key={`${problem._id}-${problem.bookmarked}`}
-              problem={problem}
-              compact
-              onChange={onSavedChange}
-            />
-          ) : (
-            <SavedCount count={problem.bookmarkCount} />
-          )}
+      <div className="pb-cell pb-cell--difficulty" role="cell">
+        <DifficultyText value={problem.difficulty} />
       </div>
-    </li>
+      <div className="pb-cell pb-cell--company" role="cell">
+        <span className="pb-company-name">{problem.company?.name}</span>
+        <span className="pb-company-author">
+          {problem.author?.fullName}
+          {problem.author?.verified && <VerifiedMark company={problem.company?.name} />}
+        </span>
+      </div>
+      <div className="pb-cell pb-cell--saves" role="cell" title="Saved by job seekers">
+        {problem.bookmarkCount}
+      </div>
+    </div>
   );
 }
 
 export default function BrowsePage({ user }) {
   const [filters, setFilters] = useState(readFilters);
   const [searchText, setSearchText] = useState(filters.search);
-  const [meta, setMeta] = useState({ topics: [] });
-  const [companies, setCompanies] = useState([]);
+  const [facets, setFacets] = useState(null);
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
-  const isReferrer = user.role === "referrer";
-  const canAdd = isReferrer && user.verificationStatus === "approved";
+  const seeker = user.role === "job_seeker";
+  const canAdd = user.role === "referrer" && user.verificationStatus === "approved";
 
-  useEffect(() => {
-    problemApi.meta().then(setMeta).catch(() => {});
-    companiesApi()
-      .then((data) => setCompanies(data.companies || []))
-      .catch(() => {});
+  const loadFacets = useCallback(() => {
+    problemApi.facets().then(setFacets).catch(() => {});
   }, []);
 
-  // Wait a moment after typing before searching.
+  useEffect(() => {
+    loadFacets();
+  }, [loadFacets]);
+
+  // Search a moment after typing stops.
   useEffect(() => {
     const timer = setTimeout(() => {
       setFilters((current) =>
@@ -148,190 +210,166 @@ export default function BrowsePage({ user }) {
         : [...filters.difficulty, value],
     });
 
-  const hasFilters =
-    filters.search || filters.difficulty.length || filters.topic || filters.company;
-  const clearFilters = () => {
+  const companyName = facets?.companies.find((company) => company._id === filters.company)?.name;
+  const pills = [
+    ...(filters.search ? [[`“${filters.search}”`, () => { setSearchText(""); update({ search: "" }); }]] : []),
+    ...filters.difficulty.map((value) => [value, () => toggleDifficulty(value)]),
+    ...(filters.topic ? [[filters.topic, () => update({ topic: "" })]] : []),
+    ...(filters.company ? [[companyName || "Company", () => update({ company: "" })]] : []),
+  ];
+  const clearAll = () => {
     setSearchText("");
     update({ search: "", difficulty: [], topic: "", company: "" });
   };
 
-  const views = useMemo(() => {
-    if (user.role === "job_seeker") return [["all", "All problems"], ["saved", "Saved"]];
-    if (isReferrer) return [["all", "All problems"], ["mine", "My problems"]];
-    return [["all", "All problems"]];
-  }, [user.role, isReferrer]);
-
+  const companyCount = facets?.companies.length ?? 0;
   const emptyMessage =
-    filters.view === "saved"
-      ? "You haven't saved any problems yet. Use the bookmark on a problem to keep it here."
-      : filters.view === "mine"
-        ? "You haven't added a problem yet."
-        : hasFilters
-          ? "No problems match these filters."
-          : "No problems yet.";
+    pills.length > 0
+      ? { title: "No problems match", text: "Try removing a filter.", action: ["Clear filters", clearAll] }
+      : filters.view === "saved"
+        ? { title: "Nothing saved yet", text: "Use the bookmark next to a problem to keep it here for later practice." }
+        : filters.view === "mine"
+          ? { title: "You haven't shared a problem yet", text: "Add a problem your team asks in interviews. It's tagged with your company." }
+          : { title: "No problems yet", text: "Verified referrers haven't shared any problems yet." };
 
   return (
-    <PageShell
-      user={user}
-      title="Coding Problem Bank"
-      description="Interview-style problems posted by verified engineers at tech companies in Bangladesh."
-    >
-      <div className="pb-browse-top">
-        <div className="cw-tabs pb-views" role="tablist">
-          {views.map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              role="tab"
-              aria-selected={filters.view === key}
-              className={`cw-tab${filters.view === key ? " cw-tab--active" : ""}`}
-              onClick={() => update({ view: key })}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        {canAdd && (
-          <a className="primary-button primary-button--link pb-add" href="/problems/new">
-            + Add problem
-          </a>
+    <PageShell user={user}>
+      <div className="pb-page">
+        <header className="pb-hero">
+          <div>
+            <p className="pb-eyebrow">Practice</p>
+            <h1 className="pb-h1">Problem Bank</h1>
+            <p className="pb-sub">
+              {facets
+                ? `${facets.total} interview problem${facets.total === 1 ? "" : "s"} shared by verified engineers at ${companyCount} compan${companyCount === 1 ? "y" : "ies"}.`
+                : "Interview problems shared by verified engineers."}
+            </p>
+          </div>
+          <div className="pb-hero-actions">
+            <label className="pb-search">
+              <Icon name="search" />
+              <input
+                type="search"
+                placeholder="Search problems by title"
+                aria-label="Search problems by title"
+                maxLength={100}
+                value={searchText}
+                onChange={(event) => setSearchText(event.target.value)}
+              />
+            </label>
+            {canAdd && (
+              <a className="pb-btn pb-btn--primary pb-btn--large" href="/problems/new">
+                <Icon name="plus" className="pb-icon pb-icon--small" /> Add problem
+              </a>
+            )}
+          </div>
+        </header>
+
+        {user.role === "referrer" && !canAdd && (
+          <div className="cw-notice cw-notice--pending">
+            You can browse now. Sharing problems unlocks once an admin verifies your referrer account.
+          </div>
         )}
-      </div>
 
-      {isReferrer && !canAdd && (
-        <div className="cw-notice cw-notice--pending">
-          You can browse problems now. Adding problems unlocks once an admin verifies your
-          referrer account.
-        </div>
-      )}
+        <button type="button" className="pb-filters-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}>
+          <Icon name="filter" className="pb-icon pb-icon--small" /> Filters
+          {pills.length > 0 && <span className="pb-filters-count">{pills.length}</span>}
+        </button>
 
-      <section className="pb-filters" aria-label="Search and filters">
-        <input
-          className="text-input pb-search"
-          type="search"
-          placeholder="Search by title"
-          aria-label="Search by title"
-          maxLength={100}
-          value={searchText}
-          onChange={(event) => setSearchText(event.target.value)}
-        />
-        <div className="pb-chip-group" role="group" aria-label="Difficulty">
-          {DIFFICULTIES.map((value) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={filters.difficulty.includes(value)}
-              className={`pb-chip pb-chip--${value.toLowerCase()}${filters.difficulty.includes(value) ? " pb-chip--on" : ""}`}
-              onClick={() => toggleDifficulty(value)}
-            >
-              {value}
-            </button>
-          ))}
-        </div>
-        <select
-          className="text-input"
-          aria-label="Topic"
-          value={filters.topic}
-          onChange={(event) => update({ topic: event.target.value })}
-        >
-          <option value="">All topics</option>
-          {meta.topics.map((topic) => (
-            <option key={topic} value={topic}>
-              {topic}
-            </option>
-          ))}
-        </select>
-        <select
-          className="text-input"
-          aria-label="Company"
-          value={filters.company}
-          onChange={(event) => update({ company: event.target.value })}
-        >
-          <option value="">All companies</option>
-          {companies.map((company) => (
-            <option key={company._id} value={company._id}>
-              {company.name}
-            </option>
-          ))}
-        </select>
-        <select
-          className="text-input"
-          aria-label="Sort"
-          value={filters.sort}
-          onChange={(event) => update({ sort: event.target.value })}
-        >
-          {Object.entries(SORT_LABELS).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </section>
+        <div className={`pb-layout${filtersOpen ? " pb-layout--filters-open" : ""}`}>
+          <Sidebar user={user} facets={facets} filters={filters} update={update} toggleDifficulty={toggleDifficulty} />
 
-      <div className="pb-summary">
-        <span>
-          {result ? `${result.total} problem${result.total === 1 ? "" : "s"}` : "Loading…"}
-        </span>
-        {hasFilters ? (
-          <button type="button" className="pb-link-button" onClick={clearFilters}>
-            Clear filters
-          </button>
-        ) : null}
-      </div>
-
-      <Notice>{error}</Notice>
-
-      {result && (
-        <div className={loading ? "pb-loading" : undefined}>
-          {result.problems.length === 0 ? (
-            <div className="cw-card pb-empty">
-              <p>{emptyMessage}</p>
-              {filters.view === "mine" && canAdd && (
-                <a className="primary-button primary-button--link" href="/problems/new">
-                  Add your first problem
-                </a>
-              )}
+          <section className="pb-results" aria-label="Problems">
+            <div className="pb-results-bar">
+              <div className="pb-results-info">
+                <strong>{result ? `${result.total} problem${result.total === 1 ? "" : "s"}` : "Loading…"}</strong>
+                {pills.map(([label, remove]) => (
+                  <button key={label} type="button" className="pb-pill" onClick={remove} aria-label={`Remove filter ${label}`}>
+                    {label} <Icon name="close" className="pb-icon pb-icon--tiny" />
+                  </button>
+                ))}
+                {pills.length > 1 && (
+                  <button type="button" className="pb-text-button" onClick={clearAll}>
+                    Clear all
+                  </button>
+                )}
+              </div>
+              <label className="pb-sort">
+                Sort
+                <select value={filters.sort} onChange={(event) => update({ sort: event.target.value })}>
+                  {Object.entries(SORTS).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
-          ) : (
-            <ul className="pb-list">
-              {result.problems.map((problem) => (
-                <ProblemRow
-                  key={problem._id}
-                  problem={problem}
-                  user={user}
-                  onSavedChange={() => {
-                    if (filters.view === "saved") load();
-                  }}
-                />
-              ))}
-            </ul>
-          )}
 
-          {result.pages > 1 && (
-            <nav className="pb-pager" aria-label="Pages">
-              <button
-                type="button"
-                className="cw-button"
-                disabled={filters.page <= 1}
-                onClick={() => setFilters((current) => ({ ...current, page: current.page - 1 }))}
-              >
-                ← Previous
-              </button>
-              <span>
-                Page {result.page} of {result.pages}
-              </span>
-              <button
-                type="button"
-                className="cw-button"
-                disabled={filters.page >= result.pages}
-                onClick={() => setFilters((current) => ({ ...current, page: current.page + 1 }))}
-              >
-                Next →
-              </button>
-            </nav>
-          )}
+            <Notice>{error}</Notice>
+
+            {result && result.problems.length === 0 && (
+              <div className="pb-panel pb-empty">
+                <h2>{emptyMessage.title}</h2>
+                <p>{emptyMessage.text}</p>
+                {emptyMessage.action && (
+                  <button type="button" className="pb-btn" onClick={emptyMessage.action[1]}>
+                    {emptyMessage.action[0]}
+                  </button>
+                )}
+                {filters.view === "mine" && canAdd && pills.length === 0 && (
+                  <a className="pb-btn pb-btn--primary" href="/problems/new">Add your first problem</a>
+                )}
+              </div>
+            )}
+
+            {result && result.problems.length > 0 && (
+              <div className={`pb-table${seeker ? " pb-table--seeker" : ""}${loading ? " pb-table--loading" : ""}`} role="table" aria-label="Problems">
+                <div className="pb-row pb-row--head" role="row">
+                  {seeker && <span className="pb-cell pb-cell--save" role="columnheader"><span className="pb-sr-only">Saved</span></span>}
+                  <span className="pb-cell pb-cell--title" role="columnheader">Problem</span>
+                  <span className="pb-cell pb-cell--difficulty" role="columnheader">Difficulty</span>
+                  <span className="pb-cell pb-cell--company" role="columnheader">Company</span>
+                  <span className="pb-cell pb-cell--saves" role="columnheader">Saves</span>
+                </div>
+                {result.problems.map((problem) => (
+                  <ProblemRow
+                    key={problem._id}
+                    problem={problem}
+                    user={user}
+                    onSavedChange={() => {
+                      loadFacets();
+                      if (filters.view === "saved") load();
+                    }}
+                  />
+                ))}
+              </div>
+            )}
+
+            {!result && !error && (
+              <div className="pb-table">
+                {[1, 2, 3, 4].map((key) => (
+                  <div key={key} className="pb-skeleton pb-skeleton--row" />
+                ))}
+              </div>
+            )}
+
+            {result && result.pages > 1 && (
+              <nav className="pb-pager" aria-label="Pages">
+                <button type="button" className="pb-btn" disabled={filters.page <= 1} onClick={() => setFilters((current) => ({ ...current, page: current.page - 1 }))}>
+                  Previous
+                </button>
+                <span>
+                  Page {result.page} of {result.pages}
+                </span>
+                <button type="button" className="pb-btn" disabled={filters.page >= result.pages} onClick={() => setFilters((current) => ({ ...current, page: current.page + 1 }))}>
+                  Next
+                </button>
+              </nav>
+            )}
+          </section>
         </div>
-      )}
+      </div>
     </PageShell>
   );
 }

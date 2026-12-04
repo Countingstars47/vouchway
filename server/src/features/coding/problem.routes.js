@@ -12,6 +12,7 @@ const router = express.Router();
 
 router.use(authenticateToken);
 router.get("/meta", problems.getMeta);
+router.get("/facets", problems.getFacets);
 router.get("/", problems.listProblems);
 router.post("/", requireApprovedReferrer, problems.createProblem);
 router.post("/:id/bookmark", authorizeRoles("job_seeker"), problems.addBookmark);

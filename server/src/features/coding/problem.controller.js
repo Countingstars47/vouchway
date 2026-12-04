@@ -7,7 +7,7 @@ const { DIFFICULTIES, DIFFICULTY_RANK, LIMITS, SORTS, TOPICS } = require("./cons
 const { slugify, validateProblem } = require("./validation");
 
 const OBJECT_ID = /^[\da-f]{24}$/i;
-const RESERVED_SLUGS = new Set(["new", "meta", "mine", "saved"]);
+const RESERVED_SLUGS = new Set(["new", "meta", "facets", "mine", "saved"]);
 const AUTHOR_FIELDS = "fullName username jobTitle verificationStatus";
 const LIST_FIELDS =
   "title slug difficulty difficultyRank topics timeLimit samples hiddenTestCount company author bookmarkCount createdAt";
@@ -105,6 +105,44 @@ function getMeta(_request, response) {
     sorts: Object.keys(SORTS),
     limits: LIMITS,
   });
+}
+
+// GET /api/problems/facets: counts for the filter sidebar (all live problems).
+async function getFacets(request, response) {
+  try {
+    const user = request.user;
+    const [problems, saved] = await Promise.all([
+      Problem.find({ deletedAt: null }).select("difficulty topics company author").populate("company", "name").lean(),
+      user.role === "job_seeker" ? ProblemBookmark.countDocuments({ user: user._id }) : null,
+    ]);
+
+    const difficulties = Object.fromEntries(DIFFICULTIES.map((value) => [value, 0]));
+    const topics = Object.fromEntries(TOPICS.map((value) => [value, 0]));
+    const companies = new Map();
+    let mine = 0;
+    for (const problem of problems) {
+      difficulties[problem.difficulty] += 1;
+      for (const topic of problem.topics) if (topic in topics) topics[topic] += 1;
+      if (problem.company) {
+        const key = idOf(problem.company);
+        const entry = companies.get(key) || { _id: key, name: problem.company.name, count: 0 };
+        entry.count += 1;
+        companies.set(key, entry);
+      }
+      if (idOf(problem.author) === user._id) mine += 1;
+    }
+
+    return response.status(200).json({
+      total: problems.length,
+      difficulties,
+      topics,
+      companies: [...companies.values()].sort((left, right) => right.count - left.count || left.name.localeCompare(right.name)),
+      ...(saved !== null ? { saved } : {}),
+      ...(user.role === "referrer" ? { mine } : {}),
+    });
+  } catch (error) {
+    return serverError(response, "facets", error);
+  }
 }
 
 // GET /api/problems?search=&difficulty=Easy,Medium&topic=&company=&saved=true&mine=true&sort=&page=&limit=
@@ -376,6 +414,7 @@ module.exports = {
   addBookmark,
   createProblem,
   deleteProblem,
+  getFacets,
   getMeta,
   getProblem,
   listProblems,

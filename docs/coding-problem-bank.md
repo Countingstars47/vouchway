@@ -51,6 +51,7 @@ All endpoints need `Authorization: Bearer <token>`.
 | Method | Endpoint | Who | Purpose |
 | --- | --- | --- | --- |
 | `GET` | `/api/problems/meta` | Signed in | Topics, difficulties, sort options and limits |
+| `GET` | `/api/problems/facets` | Signed in | Counts for the filter sidebar (per difficulty, topic and company; saved / mine) |
 | `GET` | `/api/problems?search=&difficulty=Easy,Medium&topic=&company=&sort=&page=&limit=` | Signed in | Browse; `saved=true` (job seekers) or `mine=true` (referrers) |
 | `GET` | `/api/problems/:slug` | Signed in | One problem (hidden tests only for its author) |
 | `POST` | `/api/problems` | Approved referrer | Add a problem |
@@ -89,7 +90,10 @@ server/src/features/coding/
   seed.js, demoProblems.js  npm run seed:problems
 client/src/features/coding/
   CodingApp.jsx           /problems pages
-  BrowsePage.jsx  ProblemPage.jsx  EditorPage.jsx
+  BrowsePage.jsx          filter sidebar with counts, problem list
+  ProblemPage.jsx         one problem (+ hidden tests for its author)
+  EditorPage.jsx          form with a live preview and a checklist
+  ProblemView.jsx         how a problem looks; shared by the page and the preview
   DashboardCard.jsx  ui.jsx  api.js  markdown.js  coding.css
 ```
 

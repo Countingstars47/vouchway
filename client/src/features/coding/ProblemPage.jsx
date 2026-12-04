@@ -1,19 +1,20 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import PageShell from "../../common/PageShell.jsx";
 import { problemApi } from "./api.js";
-import { renderInline, renderMarkdown } from "./markdown.js";
-import { AuthorLine, BookmarkButton, DifficultyBadge, Notice, TopicChips, errorText } from "./ui.jsx";
+import ProblemView from "./ProblemView.jsx";
+import { BookmarkButton, Icon, Notice, VerifiedMark, errorText } from "./ui.jsx";
 
 function formatDate(value) {
   return new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 }
 
-function IoBlock({ label, value }) {
+function Crumbs({ title }) {
   return (
-    <div className="pb-io">
-      <span className="pb-io-label">{label}</span>
-      <pre>{value === "" ? <span className="pb-muted">(empty)</span> : value}</pre>
-    </div>
+    <nav className="pb-crumbs" aria-label="Breadcrumb">
+      <a href="/problems">Problem Bank</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">{title}</span>
+    </nav>
   );
 }
 
@@ -34,32 +35,61 @@ function OwnerActions({ problem }) {
     }
   }
 
-  return (
-    <div className="pb-owner-actions">
-      <Notice>{error}</Notice>
-      {confirming ? (
-        <div className="pb-confirm">
-          <p>Delete this problem? Job seekers will no longer see it, and their bookmarks are removed.</p>
-          <div className="cw-actions">
-            <button type="button" className="cw-button cw-button--danger" disabled={busy} onClick={remove}>
-              {busy ? "Deleting…" : "Yes, delete"}
-            </button>
-            <button type="button" className="cw-button" disabled={busy} onClick={() => setConfirming(false)}>
-              Cancel
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="cw-actions">
-          <a className="cw-button cw-button--primary pb-button-link" href={`/problems/${problem.slug}/edit`}>
-            Edit problem
-          </a>
-          <button type="button" className="cw-button cw-button--danger" onClick={() => setConfirming(true)}>
-            Delete
+  if (confirming) {
+    return (
+      <div className="pd-confirm" role="alertdialog" aria-label="Delete this problem?">
+        <p>
+          <strong>Delete this problem?</strong> Job seekers will no longer see it, and it is
+          removed from their saved lists.
+        </p>
+        <Notice>{error}</Notice>
+        <div className="pd-confirm-actions">
+          <button type="button" className="pb-btn pb-btn--danger" disabled={busy} onClick={remove}>
+            {busy ? "Deleting…" : "Delete problem"}
+          </button>
+          <button type="button" className="pb-btn" disabled={busy} onClick={() => setConfirming(false)}>
+            Keep it
           </button>
         </div>
-      )}
+      </div>
+    );
+  }
+  return (
+    <div className="pd-owner-actions">
+      <a className="pb-btn pb-btn--primary" href={`/problems/${problem.slug}/edit`}>
+        Edit problem
+      </a>
+      <button type="button" className="pb-btn pb-btn--ghost-danger" onClick={() => setConfirming(true)}>
+        Delete
+      </button>
     </div>
+  );
+}
+
+function HiddenTests({ tests }) {
+  return (
+    <section className="pb-panel pd-hidden" aria-labelledby="hidden-tests-title">
+      <div className="pd-hidden-head">
+        <h2 id="hidden-tests-title">
+          <Icon name="lock" className="pb-icon pb-icon--small" /> Hidden tests
+        </h2>
+        <span className="pd-only-you">Only you can see these</span>
+      </div>
+      <div className="pd-test-table">
+        <div className="pd-test-row pd-test-row--head">
+          <span>#</span>
+          <span>Input</span>
+          <span>Expected output</span>
+        </div>
+        {tests.map((test, index) => (
+          <div key={index} className="pd-test-row">
+            <span className="pd-test-number">{index + 1}</span>
+            <pre>{test.input || " "}</pre>
+            <pre>{test.output}</pre>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -74,110 +104,101 @@ export default function ProblemPage({ user, slug }) {
       .catch((requestError) => setError(errorText(requestError, "Could not load this problem.")));
   }, [slug]);
 
-  // Safe: renderMarkdown escapes all HTML before adding its own tags.
-  const statementHtml = useMemo(
-    () => (problem ? renderMarkdown(problem.description) : ""),
-    [problem],
-  );
-
   if (error) {
     return (
-      <PageShell user={user} title="Problem not found" backLink={{ href: "/problems", label: "All problems" }}>
-        <Notice>{error}</Notice>
+      <PageShell user={user}>
+        <div className="pb-page">
+          <Crumbs title="Not found" />
+          <div className="pb-panel pb-empty">
+            <h2>This problem isn't available</h2>
+            <p>{error} It may have been deleted by its author.</p>
+            <a className="pb-btn pb-btn--primary" href="/problems">Browse problems</a>
+          </div>
+        </div>
       </PageShell>
     );
   }
-  if (!problem) return <PageShell user={user} title="Loading…" />;
+  if (!problem) {
+    return (
+      <PageShell user={user}>
+        <div className="pb-page">
+          <div className="pb-skeleton pb-skeleton--title" />
+          <div className="pb-skeleton pb-skeleton--block" />
+        </div>
+      </PageShell>
+    );
+  }
+
+  const seeker = user.role === "job_seeker";
 
   return (
-    <PageShell user={user} title={problem.title} backLink={{ href: "/problems", label: "All problems" }}>
-
-      <div className="pb-problem">
-        <article className="pb-statement cw-card">
-          <div className="pb-statement-meta">
-            <DifficultyBadge value={problem.difficulty} />
-            <span className="pb-muted">Time limit {problem.timeLimit} s</span>
-            <TopicChips topics={problem.topics} />
-          </div>
-
-          <div className="pb-markdown" dangerouslySetInnerHTML={{ __html: statementHtml }} />
-
-          <h2 className="pb-section-title">Examples</h2>
-          {problem.samples.map((sample, index) => (
-            <div key={index} className="pb-example">
-              <span className="pb-example-title">Example {index + 1}</span>
-              <div className="pb-io-pair">
-                <IoBlock label="Input" value={sample.input} />
-                <IoBlock label="Output" value={sample.output} />
-              </div>
-              {sample.explanation && (
-                <p className="pb-explanation">
-                  <strong>Why: </strong>
-                  {/* safe: renderInline escapes HTML first */}
-                  <span dangerouslySetInnerHTML={{ __html: renderInline(sample.explanation) }} />
-                </p>
-              )}
+    <PageShell user={user}>
+      <div className="pb-page">
+        <Crumbs title={problem.title} />
+        <div className="pd-layout">
+          <div className="pd-main">
+            <div className="pb-panel">
+              <ProblemView problem={problem} />
             </div>
-          ))}
-
-          {problem.isOwner && problem.hiddenTests && (
-            <section className="pb-hidden">
-              <h2 className="pb-section-title">
-                Hidden tests <span className="pb-lock-note">only you can see these</span>
-              </h2>
-              <ol className="pb-hidden-list">
-                {problem.hiddenTests.map((test, index) => (
-                  <li key={index} className="pb-io-pair">
-                    <IoBlock label={`Test ${index + 1} input`} value={test.input} />
-                    <IoBlock label="Expected output" value={test.output} />
-                  </li>
-                ))}
-              </ol>
-            </section>
-          )}
-        </article>
-
-        <aside className="pb-side">
-          <div className="cw-card pb-side-card">
-            {user.role === "job_seeker" && <BookmarkButton problem={problem} />}
-            {problem.isOwner && <OwnerActions problem={problem} />}
-
-            <dl className="pb-facts">
-              <div>
-                <dt>Posted by</dt>
-                <dd>
-                  <AuthorLine author={problem.author} company={problem.company} />
-                  {problem.author?.jobTitle && <span className="pb-muted">{problem.author.jobTitle}</span>}
-                </dd>
-              </div>
-              <div>
-                <dt>Hidden tests</dt>
-                <dd>
-                  <svg className="pb-lock" viewBox="0 0 24 24" aria-hidden="true">
-                    <rect x="5" y="10.5" width="14" height="9.5" rx="2" fill="none" stroke="currentColor" strokeWidth="1.7" />
-                    <path d="M8.5 10.5V8a3.5 3.5 0 017 0v2.5" fill="none" stroke="currentColor" strokeWidth="1.7" />
-                  </svg>
-                  {problem.hiddenTestCount} test
-                  {problem.hiddenTestCount === 1 ? "" : "s"}
-                  <span className="pb-muted">Used to grade solutions. Never shown to job seekers.</span>
-                </dd>
-              </div>
-              <div>
-                <dt>Saved by</dt>
-                <dd>
-                  {problem.bookmarkCount} job seeker{problem.bookmarkCount === 1 ? "" : "s"}
-                </dd>
-              </div>
-              <div>
-                <dt>Added</dt>
-                <dd>
-                  {formatDate(problem.createdAt)}
-                  {problem.version > 1 && <span className="pb-muted">Edited · version {problem.version}</span>}
-                </dd>
-              </div>
-            </dl>
+            {problem.isOwner && problem.hiddenTests && <HiddenTests tests={problem.hiddenTests} />}
           </div>
-        </aside>
+
+          <aside className="pd-aside" aria-label="About this problem">
+            <div className="pb-panel pd-aside-panel">
+              {seeker && (
+                <>
+                  <BookmarkButton problem={problem} />
+                  <p className="pd-aside-note">
+                    Saved problems appear under <a href="/problems?view=saved">Saved</a> on the Problem Bank.
+                  </p>
+                </>
+              )}
+              {problem.isOwner && <OwnerActions problem={problem} />}
+
+              <div className="pd-author">
+                <span className="pd-avatar" aria-hidden="true">
+                  {(problem.author?.fullName || "?").slice(0, 1).toUpperCase()}
+                </span>
+                <div>
+                  <div className="pd-author-name">
+                    {problem.author?.fullName}
+                    {problem.author?.verified && <VerifiedMark company={problem.company?.name} />}
+                  </div>
+                  <div className="pd-author-role">
+                    {problem.author?.jobTitle ? `${problem.author.jobTitle} · ` : ""}
+                    {problem.company?.name}
+                  </div>
+                </div>
+              </div>
+
+              <dl className="pd-stats">
+                <div>
+                  <dt>Hidden tests</dt>
+                  <dd>
+                    <Icon name="lock" className="pb-icon pb-icon--small" /> {problem.hiddenTestCount}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Saved by</dt>
+                  <dd>{problem.bookmarkCount}</dd>
+                </div>
+                <div>
+                  <dt>Added</dt>
+                  <dd>{formatDate(problem.createdAt)}</dd>
+                </div>
+                {problem.version > 1 && (
+                  <div>
+                    <dt>Version</dt>
+                    <dd>{problem.version}</dd>
+                  </div>
+                )}
+              </dl>
+              <p className="pd-aside-note">
+                Solutions are graded against the hidden tests. Job seekers never see them.
+              </p>
+            </div>
+          </aside>
+        </div>
       </div>
     </PageShell>
   );

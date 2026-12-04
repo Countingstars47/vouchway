@@ -3,6 +3,7 @@ import { authRequest } from "../../common/session.js";
 // Thin wrappers around the Coding Problem Bank API (/api/problems).
 export const problemApi = {
   meta: () => authRequest("/problems/meta"),
+  facets: () => authRequest("/problems/facets"),
   list: (params) => {
     const query = new URLSearchParams(
       Object.entries(params).filter(([, value]) => value !== "" && value !== undefined && value !== null),
