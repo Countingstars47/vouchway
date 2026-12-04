@@ -1,53 +1,11 @@
 import { useEffect, useState, useCallback } from "react";
+import { apiRequest, ApiError, TOKEN_KEY } from "./api.js";
+import ResumeWorkspace from "./ResumeWorkspace.jsx";
+import CompanySelect from "./common/CompanySelect.jsx";
+import { AccountLinks, DashboardNotice } from "./common/AccountLinks.jsx";
 import JobBoard from "./JobBoard";
-
-const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL || "/api"
-).replace(/\/+$/, "");
-const TOKEN_KEY = "vouchway_access_token";
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const USERNAME_PATTERN = /^[a-z0-9_]+$/;
-
-class ApiError extends Error {
-  constructor(message, status) {
-    super(message);
-    this.name = "ApiError";
-    this.status = status;
-  }
-}
-
-async function apiRequest(path, { body, token, method = "GET" } = {}) {
-  const headers = { Accept: "application/json" };
-
-  if (body !== undefined) {
-    headers["Content-Type"] = "application/json";
-  }
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
-
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    method,
-    headers,
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-  });
-
-  let responseBody = null;
-  try {
-    responseBody = await response.json();
-  } catch {
-    responseBody = null;
-  }
-
-  if (!response.ok) {
-    throw new ApiError(
-      responseBody?.message || "The request could not be completed.",
-      response.status,
-    );
-  }
-
-  return responseBody;
-}
 
 function isValidPassword(password) {
   return (
@@ -89,8 +47,14 @@ function AuthShell({ eyebrow, title, description, children }) {
     <main className="auth-page">
       <div className="auth-card">
         <aside className="auth-visual">
-          <div className="visual-orbit visual-orbit--large" aria-hidden="true" />
-          <div className="visual-orbit visual-orbit--small" aria-hidden="true" />
+          <div
+            className="visual-orbit visual-orbit--large"
+            aria-hidden="true"
+          />
+          <div
+            className="visual-orbit visual-orbit--small"
+            aria-hidden="true"
+          />
           <Brand className="brand--light" />
           <div className="auth-visual-copy">
             <p className="visual-kicker">CAREER CONNECTIONS, REIMAGINED</p>
@@ -99,7 +63,9 @@ function AuthShell({ eyebrow, title, description, children }) {
               A trusted path to the conversations that can shape your career.
             </p>
           </div>
-          <p className="visual-caption">Built around people. Powered by trust.</p>
+          <p className="visual-caption">
+            Built around people. Powered by trust.
+          </p>
         </aside>
 
         <section className="auth-panel">
@@ -202,7 +168,9 @@ function LoginPage() {
   const [fieldErrors, setFieldErrors] = useState({});
   const [errorMessage, setErrorMessage] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const registered = new URLSearchParams(window.location.search).get("registered");
+  const registered = new URLSearchParams(window.location.search).get(
+    "registered",
+  );
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -212,7 +180,10 @@ function LoginPage() {
     const errors = {};
     if (!normalizedEmail) {
       errors.email = "Enter your email address.";
-    } else if (normalizedEmail.length > 254 || !EMAIL_PATTERN.test(normalizedEmail)) {
+    } else if (
+      normalizedEmail.length > 254 ||
+      !EMAIL_PATTERN.test(normalizedEmail)
+    ) {
       errors.email = "Enter a valid email address.";
     }
     if (!password) errors.password = "Enter your password.";
@@ -232,6 +203,7 @@ function LoginPage() {
       }
 
       window.sessionStorage.setItem(TOKEN_KEY, loginResult.token);
+      let role;
       try {
         const verification = await apiRequest("/auth/me", {
           token: loginResult.token,
@@ -239,6 +211,7 @@ function LoginPage() {
         if (typeof verification?.user?.username !== "string") {
           throw new Error("Your account details could not be verified.");
         }
+        role = verification.user.role;
       } catch (verificationError) {
         if (
           verificationError instanceof ApiError &&
@@ -249,7 +222,7 @@ function LoginPage() {
         throw verificationError;
       }
 
-      window.location.assign("/dashboard");
+      window.location.assign(role === "admin" ? "/admin" : "/dashboard");
     } catch (error) {
       setErrorMessage(
         error instanceof ApiError
@@ -274,7 +247,11 @@ function LoginPage() {
       )}
       <FormNotice>{errorMessage}</FormNotice>
       <form className="auth-form" onSubmit={handleSubmit} noValidate>
-        <FormField id="login-email" label="Email address" error={fieldErrors.email}>
+        <FormField
+          id="login-email"
+          label="Email address"
+          error={fieldErrors.email}
+        >
           <input
             id="login-email"
             className="text-input"
@@ -284,7 +261,9 @@ function LoginPage() {
             autoComplete="email"
             autoCapitalize="none"
             aria-invalid={Boolean(fieldErrors.email)}
-            aria-describedby={fieldErrors.email ? "login-email-error" : undefined}
+            aria-describedby={
+              fieldErrors.email ? "login-email-error" : undefined
+            }
             required
           />
         </FormField>
@@ -352,12 +331,14 @@ function RegistrationPage() {
       normalizedUsername.length > 30 ||
       !USERNAME_PATTERN.test(normalizedUsername)
     ) {
-      errors.username =
-        "Use 3–30 letters, numbers, or underscores.";
+      errors.username = "Use 3–30 letters, numbers, or underscores.";
     }
     if (!normalizedEmail) {
       errors.email = "Enter your email address.";
-    } else if (normalizedEmail.length > 254 || !EMAIL_PATTERN.test(normalizedEmail)) {
+    } else if (
+      normalizedEmail.length > 254 ||
+      !EMAIL_PATTERN.test(normalizedEmail)
+    ) {
       errors.email = "Enter a valid email address.";
     }
     if (!isValidPassword(form.password)) {
@@ -367,12 +348,11 @@ function RegistrationPage() {
 
     if (form.role === "referrer") {
       if (!/^[\da-f]{24}$/i.test(form.companyId.trim())) {
-        errors.companyId = "Enter a valid 24-character company ID.";
+        errors.companyId = "Choose your company from the list.";
       }
       if (!form.jobTitle.trim()) errors.jobTitle = "Enter your job title.";
       if (!isLinkedInProfile(form.linkedinProfile.trim())) {
-        errors.linkedinProfile =
-          "Enter a valid LinkedIn profile URL.";
+        errors.linkedinProfile = "Enter a valid LinkedIn profile URL.";
       }
     }
 
@@ -407,7 +387,9 @@ function RegistrationPage() {
         body,
       });
       if (typeof result?.user?.username !== "string") {
-        throw new Error("The registration response did not include a username.");
+        throw new Error(
+          "The registration response did not include a username.",
+        );
       }
       setSuccessUsername(result.user.username);
     } catch (error) {
@@ -432,14 +414,21 @@ function RegistrationPage() {
           <FormNotice kind="success">
             Your account @{successUsername} is ready.
           </FormNotice>
-          <a className="primary-button primary-button--link" href="/login?registered=true">
+          <a
+            className="primary-button primary-button--link"
+            href="/login?registered=true"
+          >
             Continue to sign in
           </a>
         </div>
       ) : (
         <>
           <FormNotice>{errorMessage}</FormNotice>
-          <form className="auth-form registration-form" onSubmit={handleSubmit} noValidate>
+          <form
+            className="auth-form registration-form"
+            onSubmit={handleSubmit}
+            noValidate
+          >
             <div className="form-row">
               <FormField
                 id="register-full-name"
@@ -450,11 +439,17 @@ function RegistrationPage() {
                   id="register-full-name"
                   className="text-input"
                   value={form.fullName}
-                  onChange={(event) => updateField("fullName", event.target.value)}
+                  onChange={(event) =>
+                    updateField("fullName", event.target.value)
+                  }
                   autoComplete="name"
                   maxLength={120}
                   aria-invalid={Boolean(fieldErrors.fullName)}
-                  aria-describedby={fieldErrors.fullName ? "register-full-name-error" : undefined}
+                  aria-describedby={
+                    fieldErrors.fullName
+                      ? "register-full-name-error"
+                      : undefined
+                  }
                   required
                 />
               </FormField>
@@ -468,13 +463,17 @@ function RegistrationPage() {
                   id="register-username"
                   className="text-input"
                   value={form.username}
-                  onChange={(event) => updateField("username", event.target.value)}
+                  onChange={(event) =>
+                    updateField("username", event.target.value)
+                  }
                   autoComplete="username"
                   autoCapitalize="none"
                   maxLength={30}
                   aria-invalid={Boolean(fieldErrors.username)}
                   aria-describedby={
-                    fieldErrors.username ? "register-username-error" : "register-username-hint"
+                    fieldErrors.username
+                      ? "register-username-error"
+                      : "register-username-hint"
                   }
                   required
                 />
@@ -495,15 +494,23 @@ function RegistrationPage() {
                 autoComplete="email"
                 autoCapitalize="none"
                 aria-invalid={Boolean(fieldErrors.email)}
-                aria-describedby={fieldErrors.email ? "register-email-error" : undefined}
+                aria-describedby={
+                  fieldErrors.email ? "register-email-error" : undefined
+                }
                 required
               />
             </FormField>
 
             <div className="form-field">
               <span className="field-label">Account type</span>
-              <div className="role-options" role="radiogroup" aria-label="Account type">
-                <label className={`role-option${form.role === "job_seeker" ? " role-option--selected" : ""}`}>
+              <div
+                className="role-options"
+                role="radiogroup"
+                aria-label="Account type"
+              >
+                <label
+                  className={`role-option${form.role === "job_seeker" ? " role-option--selected" : ""}`}
+                >
                   <input
                     type="radio"
                     name="account-type"
@@ -511,13 +518,17 @@ function RegistrationPage() {
                     checked={form.role === "job_seeker"}
                     onChange={() => updateField("role", "job_seeker")}
                   />
-                  <span className="role-option-icon" aria-hidden="true">S</span>
+                  <span className="role-option-icon" aria-hidden="true">
+                    S
+                  </span>
                   <span>
                     <strong>Job seeker</strong>
                     <small>Find your next opportunity</small>
                   </span>
                 </label>
-                <label className={`role-option${form.role === "referrer" ? " role-option--selected" : ""}`}>
+                <label
+                  className={`role-option${form.role === "referrer" ? " role-option--selected" : ""}`}
+                >
                   <input
                     type="radio"
                     name="account-type"
@@ -525,7 +536,9 @@ function RegistrationPage() {
                     checked={form.role === "referrer"}
                     onChange={() => updateField("role", "referrer")}
                   />
-                  <span className="role-option-icon" aria-hidden="true">R</span>
+                  <span className="role-option-icon" aria-hidden="true">
+                    R
+                  </span>
                   <span>
                     <strong>Referrer</strong>
                     <small>Help others move forward</small>
@@ -538,21 +551,22 @@ function RegistrationPage() {
               <div className="referrer-fields">
                 <FormField
                   id="register-company-id"
-                  label="Company ID"
+                  label="Company"
+                  hint="Not listed? Ask an admin to add your company."
                   error={fieldErrors.companyId}
                 >
-                  <input
+                  <CompanySelect
                     id="register-company-id"
-                    className="text-input"
                     value={form.companyId}
-                    onChange={(event) => updateField("companyId", event.target.value)}
-                    autoCapitalize="none"
-                    maxLength={24}
-                    aria-invalid={Boolean(fieldErrors.companyId)}
-                    aria-describedby={
-                      fieldErrors.companyId ? "register-company-id-error" : undefined
+                    onChange={(event) =>
+                      updateField("companyId", event.target.value)
                     }
-                    required
+                    invalid={Boolean(fieldErrors.companyId)}
+                    describedBy={
+                      fieldErrors.companyId
+                        ? "register-company-id-error"
+                        : "register-company-id-hint"
+                    }
                   />
                 </FormField>
                 <FormField
@@ -564,12 +578,16 @@ function RegistrationPage() {
                     id="register-job-title"
                     className="text-input"
                     value={form.jobTitle}
-                    onChange={(event) => updateField("jobTitle", event.target.value)}
+                    onChange={(event) =>
+                      updateField("jobTitle", event.target.value)
+                    }
                     autoComplete="organization-title"
                     maxLength={120}
                     aria-invalid={Boolean(fieldErrors.jobTitle)}
                     aria-describedby={
-                      fieldErrors.jobTitle ? "register-job-title-error" : undefined
+                      fieldErrors.jobTitle
+                        ? "register-job-title-error"
+                        : undefined
                     }
                     required
                   />
@@ -591,7 +609,9 @@ function RegistrationPage() {
                     placeholder="https://www.linkedin.com/in/you"
                     aria-invalid={Boolean(fieldErrors.linkedinProfile)}
                     aria-describedby={
-                      fieldErrors.linkedinProfile ? "register-linkedin-error" : undefined
+                      fieldErrors.linkedinProfile
+                        ? "register-linkedin-error"
+                        : undefined
                     }
                     required
                   />
@@ -611,7 +631,11 @@ function RegistrationPage() {
               At least 8 characters, including a letter and a number.
             </p>
 
-            <button className="primary-button" type="submit" disabled={isLoading}>
+            <button
+              className="primary-button"
+              type="submit"
+              disabled={isLoading}
+            >
               {isLoading ? (
                 <>
                   <span className="button-spinner" aria-hidden="true" />
@@ -652,14 +676,15 @@ function DashboardPage({ showJobs = false }) {
         if (typeof result?.user?.username !== "string") {
           throw new ApiError("Account details could not be verified.", 401);
         }
+        if (result.user.role === "admin") {
+          window.location.replace("/admin");
+          return;
+        }
         setUser(result.user);
       })
       .catch((error) => {
         if (!active) return;
-        if (
-          error instanceof ApiError &&
-          [401, 403].includes(error.status)
-        ) {
+        if (error instanceof ApiError && [401, 403].includes(error.status)) {
           window.sessionStorage.removeItem(TOKEN_KEY);
         }
         window.location.replace("/login");
@@ -681,19 +706,97 @@ function DashboardPage({ showJobs = false }) {
   if (showJobs) return <JobBoard user={user} request={jobRequest} onLogout={handleLogout} />;
 
   return (
-    <main className="dashboard-shell">
-      <Brand className="dashboard-brand" href="/dashboard" />
-      <h1 className="dashboard-username">@{user.username}</h1>
-      <a className="rounded-lg bg-indigo-700 px-5 py-3 font-semibold text-white" href="/jobs">Local Job Board</a>
-      {user.role === "job_seeker" && (
-        <a className="logout-button" href="/showcase" style={{ textDecoration: "none", display: "inline-block" }}>
-          My project showcase
-        </a>
-      )}
-      <button className="logout-button" type="button" onClick={handleLogout}>
-        Log out
-      </button>
-    </main>
+    <div className="dashboard-page">
+      <header className="dashboard-header">
+        <Brand className="dashboard-brand" href="/dashboard" />
+        <div className="dashboard-account">
+          <p className="dashboard-username">@{user.username}</p>
+          <AccountLinks user={user} />
+          <button
+            className="logout-button"
+            type="button"
+            onClick={handleLogout}
+          >
+            Log out
+          </button>
+        </div>
+      </header>
+
+      <main className="dashboard-main">
+        <div className="dashboard-heading">
+          <h1>Your Workspace</h1>
+          <p>Choose a workspace to get started.</p>
+        </div>
+        <DashboardNotice user={user} />
+
+        <section className="dashboard-feature-grid" aria-label="Workspaces">
+          {user.role === "job_seeker" && (
+            <article className="dashboard-feature-card">
+              <span className="dashboard-feature-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none">
+                  <path
+                    d="M7.5 3.75h6.75l4.5 4.5v11.25a.75.75 0 01-.75.75h-10.5a.75.75 0 01-.75-.75V4.5a.75.75 0 01.75-.75z"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M14.25 3.75v4.5h4.5M9 12h6M9 15.5h6"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </span>
+              <h2>Resume Workspace</h2>
+              <p>Create, manage and download professional resumes.</p>
+              <a className="dashboard-feature-button" href="/dashboard/resumes">
+                Open Workspace
+              </a>
+            </article>
+          )}
+          {user.role === "job_seeker" && (
+            <article className="dashboard-feature-card">
+              <span className="dashboard-feature-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none">
+                  <path
+                    d="M4.5 7.5h15v11a.75.75 0 01-.75.75H5.25a.75.75 0 01-.75-.75v-11zM9 7.5V5.25h6V7.5"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </span>
+              <h2>My project showcase</h2>
+              <p>Add your projects and share a public page with recruiters.</p>
+              <a className="dashboard-feature-button" href="/showcase">
+                Open Showcase
+              </a>
+            </article>
+          )}
+          {["job_seeker", "referrer"].includes(user.role) && (
+            <article className="dashboard-feature-card">
+              <span className="dashboard-feature-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none">
+                  <path
+                    d="M4.5 7.5h15v11a.75.75 0 01-.75.75H5.25a.75.75 0 01-.75-.75v-11zM9 7.5V5.25h6V7.5"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </span>
+              <h2>Local Job Board</h2>
+              <p>Browse local opportunities or manage your job postings.</p>
+              <a className="dashboard-feature-button" href="/jobs">
+                Open Job Board
+              </a>
+            </article>
+          )}
+        </section>
+      </main>
+    </div>
   );
 }
 
@@ -793,6 +896,9 @@ function App() {
   if (path === "/login") return <LoginPage />;
   if (path === "/dashboard") return <DashboardPage />;
   if (path === "/jobs") return <DashboardPage showJobs />;
+  if (path === "/dashboard/resumes" || path.startsWith("/dashboard/resumes/")) {
+    return <ResumeWorkspace />;
+  }
   if (path === "/") return <LandingPage />;
   return <LoginPage />;
 }
