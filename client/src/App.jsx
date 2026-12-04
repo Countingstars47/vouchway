@@ -3,6 +3,7 @@ import { apiRequest, ApiError, TOKEN_KEY } from "./api.js";
 import ResumeWorkspace from "./ResumeWorkspace.jsx";
 import CompanySelect from "./common/CompanySelect.jsx";
 import { AccountLinks, DashboardNotice } from "./common/AccountLinks.jsx";
+import CodingDashboardCard from "./features/coding/DashboardCard.jsx";
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const USERNAME_PATTERN = /^[a-z0-9_]+$/;
 
@@ -752,6 +753,7 @@ function DashboardPage() {
               </a>
             </article>
           )}
+          <CodingDashboardCard user={user} />
         </section>
       </main>
     </div>
