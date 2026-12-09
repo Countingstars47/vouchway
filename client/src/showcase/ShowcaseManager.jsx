@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { getToken, showcaseApi } from "./api";
+import LanguageChart from "./LanguageChart";
 
 const EMPTY = {
   title: "",
@@ -30,6 +31,8 @@ function ShowcaseManager() {
   const [editingId, setEditingId] = useState(null);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [topLanguages, setTopLanguages] = useState([]);
+  const [notice, setNotice] = useState("");
 
   const load = useCallback(async () => {
     if (!getToken()) {
@@ -45,6 +48,7 @@ function ShowcaseManager() {
       setMe(user);
       const data = await showcaseApi.listMine();
       setProjects(data.projects);
+      setTopLanguages(data.topLanguages || []);
       setError("");
     } catch (err) {
       if (err.status === 401) {
@@ -95,6 +99,23 @@ function ShowcaseManager() {
     run(() => showcaseApi.reorder(next.map((p) => p._id)));
   };
 
+  const hasGithubProjects = projects.some((project) => project.source === "github");
+  const refreshGithub = async () => {
+    setNotice("");
+    try {
+      const result = await showcaseApi.githubRefresh();
+      setNotice(
+        `Refreshed ${result.updated} ${result.updated === 1 ? "project" : "projects"} from GitHub` +
+          (result.missing ? ` (${result.missing} no longer found on GitHub)` : "") +
+          ".",
+      );
+      setError("");
+      await load();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
   const publicUrl = me ? `${window.location.origin}/u/${me.username}` : "";
   const copyLink = async () => {
     await navigator.clipboard.writeText(publicUrl);
@@ -127,6 +148,20 @@ function ShowcaseManager() {
             </button>
           </div>
         )}
+
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-emerald-100 bg-white p-4 text-sm">
+          <a href="/showcase/github" className="rounded-lg bg-slate-800 px-4 py-2 font-medium text-white">
+            Import from GitHub
+          </a>
+          {hasGithubProjects && (
+            <button onClick={refreshGithub} className="rounded-lg border border-slate-300 px-4 py-2 font-medium">
+              Refresh GitHub data
+            </button>
+          )}
+          {notice && <span className="text-emerald-700">{notice}</span>}
+        </div>
+
+        <LanguageChart languages={topLanguages} />
 
         <form onSubmit={submit} className="grid gap-4 rounded-2xl border border-emerald-100 bg-white p-6 shadow-sm md:grid-cols-2">
           <h2 className="text-lg font-semibold md:col-span-2">
@@ -170,6 +205,7 @@ function ShowcaseManager() {
                 <p className="text-xs text-slate-500">
                   {project.isPublished ? "Published" : "Draft"}
                   {project.isHidden ? " · Hidden" : ""}
+                  {project.source === "github" ? ` · GitHub ★ ${project.github?.stars ?? 0}` : ""}
                 </p>
               </div>
               <button className="rounded-lg border border-slate-300 px-3 py-1 text-sm" onClick={() => run(() => showcaseApi.setVisibility(project._id, { isPublished: !project.isPublished }))}>

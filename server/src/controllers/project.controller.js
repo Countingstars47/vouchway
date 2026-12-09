@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const Project = require("../models/Project");
 const User = require("../models/User");
+const { computeTopLanguages } = require("../services/github.service");
 
 const EDITABLE_FIELDS = [
   "title",
@@ -73,7 +74,7 @@ const listMine = handle(async (request, response) => {
     order: 1,
     createdAt: 1,
   });
-  response.json({ status: "ok", projects });
+  response.json({ status: "ok", projects, topLanguages: computeTopLanguages(projects) });
 });
 
 const create = handle(async (request, response) => {
@@ -186,6 +187,8 @@ const publicShowcase = handle(async (request, response) => {
     fullName: owner.fullName,
     headline: owner.headline || "",
     projects,
+    // "Top Languages" chart: counted from the imported projects visitors can see.
+    topLanguages: computeTopLanguages(projects),
   });
 });
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { showcaseApi } from "./api";
+import LanguageChart from "./LanguageChart";
 
 function PublicShowcase({ username }) {
   const [state, setState] = useState({ loading: true, projects: [], profile: null, error: "" });
@@ -41,7 +42,11 @@ function PublicShowcase({ username }) {
           <p className="mt-10 text-slate-500">No projects published yet.</p>
         )}
 
-        <div className="mt-10 grid gap-6">
+        <div className="mt-10">
+          <LanguageChart languages={state.profile?.topLanguages} />
+        </div>
+
+        <div className="mt-6 grid gap-6">
           {state.projects.map((project) => (
             <article
               key={project._id}
@@ -75,7 +80,15 @@ function PublicShowcase({ username }) {
                   ))}
                 </ul>
               )}
-              <div className="mt-5 flex gap-4 text-sm font-medium">
+              <div className="mt-5 flex flex-wrap items-center gap-4 text-sm font-medium">
+                {project.source === "github" && (
+                  <span className="font-normal text-slate-500">
+                    ★ {project.github?.stars ?? 0}
+                    {project.github?.pushedAt
+                      ? ` · updated ${new Date(project.github.pushedAt).toLocaleDateString()}`
+                      : ""}
+                  </span>
+                )}
                 {project.liveUrl && (
                   <a className="text-emerald-700 hover:underline" href={project.liveUrl} target="_blank" rel="noreferrer">
                     Live project ↗

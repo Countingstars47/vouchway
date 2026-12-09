@@ -35,4 +35,9 @@ export const showcaseApi = {
   reorder: (ids) =>
     request("/projects/reorder", { method: "PATCH", body: { ids }, auth: true }),
   getPublic: (username) => request(`/showcase/${encodeURIComponent(username)}`),
+  githubRepos: (username) =>
+    request(`/github/${encodeURIComponent(username)}/repos`, { auth: true }),
+  githubImport: (username, repos) =>
+    request("/github/import", { method: "POST", body: { username, repos }, auth: true }),
+  githubRefresh: () => request("/github/refresh", { method: "POST", auth: true }),
 };
