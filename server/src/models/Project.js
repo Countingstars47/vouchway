@@ -13,10 +13,24 @@ const projectSchema = new mongoose.Schema(
     order: { type: Number, default: 0 },
     isPublished: { type: Boolean, default: false },
     isHidden: { type: Boolean, default: false },
-    // "manual" now; Module 2 (GitHub Import) will set "github".
+    // "github" for projects created by GitHub Import (Module 2).
     source: { type: String, enum: ["manual", "github"], default: "manual" },
+    // Only set for imported projects. Refresh updates these, never the seeker's text.
+    github: {
+      repo: { type: String, trim: true }, // "owner/name"
+      stars: { type: Number, default: 0 },
+      language: { type: String, trim: true, default: "" },
+      pushedAt: { type: Date },
+      syncedAt: { type: Date },
+    },
   },
   { timestamps: true },
+);
+
+// A repository can only be imported once per seeker.
+projectSchema.index(
+  { user: 1, "github.repo": 1 },
+  { unique: true, partialFilterExpression: { "github.repo": { $type: "string" } } },
 );
 
 module.exports = mongoose.model("Project", projectSchema);
