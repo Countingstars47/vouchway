@@ -11,6 +11,7 @@ const resumeRoutes = require("./resume.routes");
 const projectRoutes = require("./project.routes");
 const showcaseRoutes = require("./showcase.routes");
 const jobRoutes = require("./job.routes");
+const fitCheckRoutes = require("../features/fit-check/fitCheck.routes");
 
 const router = express.Router();
 
@@ -25,5 +26,6 @@ router.use("/resumes", resumeRoutes);
 router.use("/projects", projectRoutes);
 router.use("/showcase", showcaseRoutes);
 router.use("/jobs", jobRoutes);
+router.use("/fit-check", fitCheckRoutes);
 
 module.exports = router;
