@@ -2,15 +2,18 @@ const Company = require("../../models/Company");
 const User = require("../../models/User");
 const Problem = require("./models/Problem");
 const ProblemBookmark = require("./models/ProblemBookmark");
+const ProblemTestFile = require("./models/ProblemTestFile");
 const ProblemTestSet = require("./models/ProblemTestSet");
-const { DIFFICULTIES, DIFFICULTY_RANK, LIMITS, SORTS, TOPICS } = require("./constants");
-const { slugify, validateProblem } = require("./validation");
+const CodeSubmission = require("../code-runner/models/CodeSubmission");
+const { DIFFICULTIES, DIFFICULTY_RANK, LIMITS, SORTS, TEST_FILE_TTL_MS, TOPICS } = require("./constants");
+const { checkTestFiles, describeTests, syncTestFiles } = require("./problemTests");
+const { readTestFile, slugify, validateProblem } = require("./validation");
 
 const OBJECT_ID = /^[\da-f]{24}$/i;
-const RESERVED_SLUGS = new Set(["new", "meta", "facets", "mine", "saved"]);
+const RESERVED_SLUGS = new Set(["new", "meta", "facets", "mine", "saved", "solved", "submissions", "test-files"]);
 const AUTHOR_FIELDS = "fullName username jobTitle verificationStatus";
 const LIST_FIELDS =
-  "title slug difficulty difficultyRank topics timeLimit samples hiddenTestCount company author bookmarkCount createdAt";
+  "title slug difficulty difficultyRank topics timeLimit samples hiddenTestCount company author bookmarkCount version testedVersion createdAt";
 
 const fail = (response, status, message) => response.status(status).json({ message });
 
@@ -36,7 +39,7 @@ function formatAuthor(author) {
   };
 }
 
-function formatSummary(problem, { bookmarked = false } = {}) {
+function formatSummary(problem, { bookmarked = false, solved = false } = {}) {
   return {
     _id: idOf(problem),
     slug: problem.slug,
@@ -50,13 +53,16 @@ function formatSummary(problem, { bookmarked = false } = {}) {
     author: formatAuthor(problem.author),
     bookmarkCount: problem.bookmarkCount,
     bookmarked,
+    solved,
+    // The author's own solution passed every test of the current version.
+    testedByAuthor: Boolean(problem.testedVersion) && problem.testedVersion === problem.version,
     createdAt: problem.createdAt,
   };
 }
 
-function formatDetail(problem, { bookmarked = false, isOwner = false, testSet = null } = {}) {
+function formatDetail(problem, { bookmarked = false, solved = false, isOwner = false, hiddenTests = null } = {}) {
   const detail = {
-    ...formatSummary(problem, { bookmarked }),
+    ...formatSummary(problem, { bookmarked, solved }),
     description: problem.description,
     samples: problem.samples.map((sample) => ({
       input: sample.input,
@@ -68,9 +74,7 @@ function formatDetail(problem, { bookmarked = false, isOwner = false, testSet = 
     isOwner,
   };
   // Hidden tests are only ever attached for the problem's own author.
-  if (isOwner && testSet) {
-    detail.hiddenTests = testSet.tests.map((test) => ({ input: test.input, output: test.output }));
-  }
+  if (isOwner && hiddenTests) detail.hiddenTests = hiddenTests;
   return detail;
 }
 
@@ -97,6 +101,20 @@ async function isBookmarkedBy(user, problemId) {
   return Boolean(await ProblemBookmark.exists({ user: user._id, problem: problemId }));
 }
 
+// Problems this job seeker has an Accepted submission for (Code Runner).
+async function solvedIdsOf(user) {
+  if (user.role !== "job_seeker") return [];
+  const ids = await CodeSubmission.distinct("problem", { user: user._id, verdict: "accepted" });
+  return ids.map((id) => id.toString());
+}
+
+// Problems by suspended referrers are hidden from browsing (direct links still work,
+// so bookmarks and saved submissions keep opening).
+async function hiddenAuthorIds() {
+  const authors = await User.find({ role: "referrer", accountStatus: "suspended" }).select("_id").lean();
+  return authors.map((author) => author._id);
+}
+
 // GET /api/problems/meta
 function getMeta(_request, response) {
   return response.status(200).json({
@@ -111,10 +129,16 @@ function getMeta(_request, response) {
 async function getFacets(request, response) {
   try {
     const user = request.user;
-    const [problems, saved] = await Promise.all([
-      Problem.find({ deletedAt: null }).select("difficulty topics company author").populate("company", "name").lean(),
+    const hiddenAuthors = await hiddenAuthorIds();
+    const [problems, saved, solvedIds] = await Promise.all([
+      Problem.find({ deletedAt: null, author: { $nin: hiddenAuthors } })
+        .select("difficulty topics company author")
+        .populate("company", "name")
+        .lean(),
       user.role === "job_seeker" ? ProblemBookmark.countDocuments({ user: user._id }) : null,
+      solvedIdsOf(user),
     ]);
+    const solvedSet = new Set(solvedIds);
 
     const difficulties = Object.fromEntries(DIFFICULTIES.map((value) => [value, 0]));
     const topics = Object.fromEntries(TOPICS.map((value) => [value, 0]));
@@ -131,13 +155,14 @@ async function getFacets(request, response) {
       }
       if (idOf(problem.author) === user._id) mine += 1;
     }
+    const solved = problems.filter((problem) => solvedSet.has(idOf(problem))).length;
 
     return response.status(200).json({
       total: problems.length,
       difficulties,
       topics,
       companies: [...companies.values()].sort((left, right) => right.count - left.count || left.name.localeCompare(right.name)),
-      ...(saved !== null ? { saved } : {}),
+      ...(saved !== null ? { saved, solved } : {}),
       ...(user.role === "referrer" ? { mine } : {}),
     });
   } catch (error) {
@@ -147,7 +172,7 @@ async function getFacets(request, response) {
 
 // GET /api/problems?search=&difficulty=Easy,Medium&topic=&company=&saved=true&mine=true&sort=&page=&limit=
 async function listProblems(request, response) {
-  const { search, difficulty, topic, company, saved, mine, sort = "newest" } = request.query;
+  const { search, difficulty, topic, company, saved, solved, mine, sort = "newest" } = request.query;
   const user = request.user;
 
   if (search !== undefined && (typeof search !== "string" || search.length > 100)) {
@@ -174,7 +199,7 @@ async function listProblems(request, response) {
   );
 
   try {
-    const filter = { deletedAt: null };
+    const filter = { deletedAt: null, author: { $nin: await hiddenAuthorIds() } };
     if (search && search.trim()) {
       filter.title = new RegExp(escapeRegex(search.trim()), "i");
     }
@@ -195,6 +220,11 @@ async function listProblems(request, response) {
       if (user.role !== "job_seeker") return fail(response, 403, "Only job seekers can save problems.");
       filter._id = { $in: savedIds };
     }
+    const solvedIds = await solvedIdsOf(user);
+    if (solved === "true") {
+      if (user.role !== "job_seeker") return fail(response, 403, "Only job seekers solve problems.");
+      filter._id = saved === "true" ? { $in: savedIds.filter((id) => solvedIds.includes(id)) } : { $in: solvedIds };
+    }
 
     const [total, problems] = await Promise.all([
       Problem.countDocuments(filter),
@@ -209,12 +239,13 @@ async function listProblems(request, response) {
     ]);
 
     const savedSet = new Set(savedIds);
+    const solvedSet = new Set(solvedIds);
     return response.status(200).json({
       total,
       page,
       pages: Math.max(1, Math.ceil(total / limit)),
       problems: problems.map((problem) =>
-        formatSummary(problem, { bookmarked: savedSet.has(idOf(problem)) }),
+        formatSummary(problem, { bookmarked: savedSet.has(idOf(problem)), solved: solvedSet.has(idOf(problem)) }),
       ),
     });
   } catch (error) {
@@ -232,13 +263,16 @@ async function getProblem(request, response) {
     if (!problem) return fail(response, 404, "Problem not found.");
 
     const isOwner = idOf(problem.author) === request.user._id;
-    const [bookmarked, testSet] = await Promise.all([
+    const [bookmarked, solvedIds, testSet] = await Promise.all([
       isBookmarkedBy(request.user, problem._id),
+      solvedIdsOf(request.user),
       isOwner ? ProblemTestSet.findOne({ problem: problem._id }).lean() : null,
     ]);
+    const hiddenTests = isOwner ? await describeTests(testSet) : null;
+    const solved = solvedIds.includes(idOf(problem));
     return response
       .status(200)
-      .json({ problem: formatDetail(problem, { bookmarked, isOwner, testSet }) });
+      .json({ problem: formatDetail(problem, { bookmarked, solved, isOwner, hiddenTests }) });
   } catch (error) {
     return serverError(response, "detail", error);
   }
@@ -262,6 +296,8 @@ async function createProblem(request, response) {
     if (!company) {
       return fail(response, 403, "Your company is not active on VouchWay. Contact an admin.");
     }
+    const fileProblem = await checkTestFiles(request.user._id, null, hiddenTests);
+    if (fileProblem) return fail(response, 400, fileProblem);
 
     const problem = await Problem.create({
       ...fields,
@@ -272,18 +308,19 @@ async function createProblem(request, response) {
       author: request.user._id,
       version: 1,
     });
+    let testSet;
     try {
-      await ProblemTestSet.create({ problem: problem._id, version: 1, tests: hiddenTests });
+      testSet = await ProblemTestSet.create({ problem: problem._id, version: 1, tests: hiddenTests });
     } catch (error) {
       await problem.deleteOne(); // never leave a problem without its hidden tests
       throw error;
     }
+    await syncTestFiles(request.user._id, problem._id, hiddenTests);
 
     const saved = await findLive({ _id: problem._id });
-    const testSet = { tests: hiddenTests };
     return response.status(201).json({
       message: "Problem published.",
-      problem: formatDetail(saved, { isOwner: true, testSet }),
+      problem: formatDetail(saved, { isOwner: true, hiddenTests: await describeTests(testSet.toObject()) }),
     });
   } catch (error) {
     if (error?.name === "ValidationError") return fail(response, 400, "Problem data is invalid.");
@@ -317,6 +354,8 @@ async function updateProblem(request, response) {
   try {
     const problem = await loadOwnProblem(request, response);
     if (!problem) return undefined;
+    const fileProblem = await checkTestFiles(request.user._id, problem._id, hiddenTests);
+    if (fileProblem) return fail(response, 400, fileProblem);
 
     problem.set({
       ...fields,
@@ -330,11 +369,12 @@ async function updateProblem(request, response) {
     if (!testSet) testSet = new ProblemTestSet({ problem: problem._id });
     testSet.set({ version: problem.version, tests: hiddenTests });
     await testSet.save();
+    await syncTestFiles(request.user._id, problem._id, hiddenTests);
 
     const saved = await findLive({ _id: problem._id });
     return response.status(200).json({
       message: "Problem updated.",
-      problem: formatDetail(saved, { isOwner: true, testSet: { tests: hiddenTests } }),
+      problem: formatDetail(saved, { isOwner: true, hiddenTests: await describeTests(testSet.toObject()) }),
     });
   } catch (error) {
     if (error?.name === "ValidationError") return fail(response, 400, "Problem data is invalid.");
@@ -355,6 +395,44 @@ async function deleteProblem(request, response) {
     return response.status(200).json({ message: "Problem deleted." });
   } catch (error) {
     return serverError(response, "delete", error);
+  }
+}
+
+// POST /api/problems/test-files (approved referrers). Body: the text itself (text/plain, ≤ 1 MB).
+// Used for hidden tests too big to type; the problem form then points to the file's id.
+async function uploadTestFile(request, response) {
+  const check = readTestFile(request.body);
+  if (check.error) return fail(response, 400, check.error);
+  try {
+    const { text, bytes, lines, preview } = check.value;
+    const file = await ProblemTestFile.create({
+      owner: request.user._id,
+      text,
+      bytes,
+      lines,
+      preview,
+      expiresAt: new Date(Date.now() + TEST_FILE_TTL_MS), // cleared once a saved problem uses it
+    });
+    return response.status(201).json({ file: { _id: idOf(file), bytes, lines, preview } });
+  } catch (error) {
+    return serverError(response, "test file upload", error);
+  }
+}
+
+// GET /api/problems/test-files/:id (the file's owner): the full text, to check or download.
+async function downloadTestFile(request, response) {
+  if (!OBJECT_ID.test(request.params.id)) return fail(response, 404, "File not found.");
+  try {
+    const file = await ProblemTestFile.findOne({ _id: request.params.id, owner: request.user._id }).select("+text").lean();
+    if (!file) return fail(response, 404, "File not found.");
+    response.set({
+      "Content-Type": "text/plain; charset=utf-8",
+      "Content-Disposition": `attachment; filename="test-${idOf(file).slice(-6)}.txt"`,
+      "Cache-Control": "private, no-store",
+    });
+    return response.status(200).send(file.text);
+  } catch (error) {
+    return serverError(response, "test file download", error);
   }
 }
 
@@ -414,10 +492,12 @@ module.exports = {
   addBookmark,
   createProblem,
   deleteProblem,
+  downloadTestFile,
   getFacets,
   getMeta,
   getProblem,
   listProblems,
   removeBookmark,
   updateProblem,
+  uploadTestFile,
 };

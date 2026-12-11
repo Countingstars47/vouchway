@@ -41,9 +41,15 @@ const LIMITS = {
   hiddenTestsMax: 10,
   sampleTextMax: 2000,
   explanationMax: 500,
-  hiddenTextMax: 20000,
+  hiddenTextMax: 20000, // a hidden test typed into the form
+  // Bigger hidden tests are uploaded as text files (so large inputs can test speed).
+  testFileBytesMax: 1024 * 1024, // 1 MB input
+  testOutputBytesMax: 64 * 1024, // 64 KB expected output (the code runner's limit)
   pageSizeMax: 50,
 };
+
+// Uploaded test files that never get attached to a problem are deleted after this long.
+const TEST_FILE_TTL_MS = 24 * 60 * 60 * 1000;
 
 const SORTS = {
   newest: { createdAt: -1 },
@@ -53,4 +59,4 @@ const SORTS = {
   saved: { bookmarkCount: -1, createdAt: -1 },
 };
 
-module.exports = { DIFFICULTIES, DIFFICULTY_RANK, LIMITS, SORTS, TOPICS };
+module.exports = { DIFFICULTIES, DIFFICULTY_RANK, LIMITS, SORTS, TEST_FILE_TTL_MS, TOPICS };

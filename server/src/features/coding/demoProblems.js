@@ -8,7 +8,7 @@ module.exports = [
       "Hash Table"
     ],
     "timeLimit": 2,
-    "description": "Given a string `s` of lowercase letters, find the length of the **longest substring** that has no repeated characters.\n\nA substring is a continuous part of the string.\n\n### Input\nOne line with the string `s` (1 ≤ length ≤ 10^5).\n\n### Output\nPrint one integer: the length of the longest substring without repeating characters.",
+    "description": "Given a string `s` of lowercase letters, find the length of the **longest substring** that has no repeated characters.\n\nA substring is a continuous part of the string.\n\n### Input\nOne line with the string `s`.\n\n### Output\nPrint one integer: the length of the longest substring without repeating characters.\n\n### Constraints\n- 1 ≤ length of `s` ≤ 10^5\n- `s` has only lowercase letters",
     "samples": [
       {
         "input": "abcabcbb",
@@ -59,7 +59,7 @@ module.exports = [
       "Hash Table"
     ],
     "timeLimit": 1,
-    "description": "You are given `n` integers and a target value `t`. Exactly one pair of different positions `i < j` has `a[i] + a[j] = t`.\n\nPrint the two positions (0-based), smaller first.\n\n### Input\n- First line: `n` and `t` (2 ≤ n ≤ 10^5)\n- Second line: the `n` integers\n\n### Output\nTwo integers `i j`.",
+    "description": "You are given `n` integers and a target value `t`. Exactly one pair of different positions `i < j` has `a[i] + a[j] = t`.\n\nPrint the two positions (0-based), smaller first.\n\n### Input\n- First line: `n` and `t`\n- Second line: the `n` integers\n\n### Output\nTwo integers `i j`.\n\n### Constraints\n- 2 ≤ n ≤ 10^5\n- -10^9 ≤ each integer, t ≤ 10^9",
     "samples": [
       {
         "input": "4 9\n2 7 11 15",
@@ -102,7 +102,7 @@ module.exports = [
       "Strings"
     ],
     "timeLimit": 1,
-    "description": "A string of brackets is **balanced** if every opening bracket `(`, `[` or `{` is closed by the matching bracket in the correct order.\n\nDecide whether the given string is balanced.\n\n### Input\nOne line containing only the characters `()[]{}` (1 ≤ length ≤ 10^5).\n\n### Output\nPrint `YES` if the string is balanced, otherwise `NO`.",
+    "description": "A string of brackets is **balanced** if every opening bracket `(`, `[` or `{` is closed by the matching bracket in the correct order.\n\nDecide whether the given string is balanced.\n\n### Input\nOne line containing only the characters `()[]{}`.\n\n### Output\nPrint `YES` if the string is balanced, otherwise `NO`.\n\n### Constraints\n- 1 ≤ length ≤ 10^5",
     "samples": [
       {
         "input": "{[()]}",
@@ -158,7 +158,7 @@ module.exports = [
       "Math"
     ],
     "timeLimit": 1,
-    "description": "Rotate an array of `n` numbers to the **right** by `k` steps. One step moves the last element to the front.\n\n### Input\n- First line: `n` and `k` (1 ≤ n ≤ 10^5, 0 ≤ k ≤ 10^9)\n- Second line: the `n` numbers\n\n### Output\nThe rotated array on one line, separated by spaces.",
+    "description": "Rotate an array of `n` numbers to the **right** by `k` steps. One step moves the last element to the front.\n\n### Input\n- First line: `n` and `k`\n- Second line: the `n` numbers\n\n### Output\nThe rotated array on one line, separated by spaces.\n\n### Constraints\n- 1 ≤ n ≤ 10^5\n- 0 ≤ k ≤ 10^9 (so `k` can be much bigger than `n`)",
     "samples": [
       {
         "input": "5 2\n1 2 3 4 5",
@@ -196,7 +196,7 @@ module.exports = [
       "Dynamic Programming"
     ],
     "timeLimit": 2,
-    "description": "You have unlimited coins of `n` different values. Find the **fewest coins** that add up to exactly `amount`.\n\nIf it cannot be done, print `-1`.\n\n### Input\n- First line: `n` and `amount` (1 ≤ n ≤ 100, 0 ≤ amount ≤ 10^4)\n- Second line: the `n` coin values\n\n### Output\nOne integer: the fewest coins, or `-1`.",
+    "description": "You have unlimited coins of `n` different values. Find the **fewest coins** that add up to exactly `amount`.\n\nIf it cannot be done, print `-1`.\n\n### Input\n- First line: `n` and `amount`\n- Second line: the `n` coin values\n\n### Output\nOne integer: the fewest coins, or `-1`.\n\n### Constraints\n- 1 ≤ n ≤ 100\n- 0 ≤ amount ≤ 10^4\n- 1 ≤ each coin value ≤ 10^4",
     "samples": [
       {
         "input": "3 11\n1 2 5",
@@ -243,7 +243,7 @@ module.exports = [
       "Graphs"
     ],
     "timeLimit": 2,
-    "description": "A map is a grid of `#` (land) and `.` (water). Land cells that touch **up, down, left or right** belong to the same island.\n\nCount the islands.\n\n### Input\n- First line: `r` and `c`, the rows and columns (1 ≤ r, c ≤ 500)\n- Next `r` lines: the grid\n\n### Output\nOne integer: the number of islands.",
+    "description": "A map is a grid of `#` (land) and `.` (water). Land cells that touch **up, down, left or right** belong to the same island.\n\nCount the islands.\n\n### Input\n- First line: `r` and `c`, the rows and columns\n- Next `r` lines: the grid\n\n### Output\nOne integer: the number of islands.\n\n### Constraints\n- 1 ≤ r, c ≤ 500",
     "samples": [
       {
         "input": "4 5\n##...\n##...\n..#..\n...##",
@@ -286,7 +286,7 @@ module.exports = [
       "Arrays"
     ],
     "timeLimit": 2,
-    "description": "You are given `n` meeting slots as `start end` pairs. Slots that **overlap or touch** (one ends exactly when another starts) should be merged.\n\nPrint the merged slots in order of start time.\n\n### Input\n- First line: `n` (1 ≤ n ≤ 10^5)\n- Next `n` lines: `start end` (start ≤ end)\n\n### Output\nOne merged slot per line.",
+    "description": "You are given `n` meeting slots as `start end` pairs. Slots that **overlap or touch** (one ends exactly when another starts) should be merged.\n\nPrint the merged slots in order of start time.\n\n### Input\n- First line: `n`\n- Next `n` lines: `start end`\n\n### Output\nOne merged slot per line.\n\n### Constraints\n- 1 ≤ n ≤ 10^5\n- 0 ≤ start ≤ end ≤ 10^9",
     "samples": [
       {
         "input": "4\n1 3\n2 6\n8 10\n15 18",
@@ -325,7 +325,7 @@ module.exports = [
       "Binary Search"
     ],
     "timeLimit": 2,
-    "description": "Given `n` numbers, find the length of the longest **strictly increasing subsequence**. A subsequence keeps the original order but may skip elements.\n\nAn `O(n²)` solution will be too slow for the largest tests.\n\n### Input\n- First line: `n` (1 ≤ n ≤ 2·10^5)\n- Second line: the `n` numbers\n\n### Output\nOne integer: the length of the longest strictly increasing subsequence.",
+    "description": "Given `n` numbers, find the length of the longest **strictly increasing subsequence**. A subsequence keeps the original order but may skip elements.\n\nAn `O(n²)` solution will be too slow for the largest tests.\n\n### Input\n- First line: `n`\n- Second line: the `n` numbers\n\n### Output\nOne integer: the length of the longest strictly increasing subsequence.\n\n### Constraints\n- 1 ≤ n ≤ 2·10^5\n- -10^9 ≤ each number ≤ 10^9",
     "samples": [
       {
         "input": "8\n10 9 2 5 3 7 101 18",

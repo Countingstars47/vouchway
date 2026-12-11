@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import PageShell from "../../common/PageShell.jsx";
 import { authRequest } from "../../common/session.js";
-import { problemApi } from "./api.js";
+import { downloadTestFile, problemApi, uploadTestFile } from "./api.js";
 import ProblemView from "./ProblemView.jsx";
-import { Icon, Notice, errorText } from "./ui.jsx";
+import { Icon, Notice, errorText, formatBytes } from "./ui.jsx";
 
 // Mirrors the server limits (server/src/features/coding/constants.js).
 const LIMITS = {
@@ -16,6 +16,10 @@ const LIMITS = {
   hiddenTestsMax: 10,
   sampleTextMax: 2000,
   hiddenTextMax: 20000,
+  // Hidden tests longer than this are saved as uploaded text files instead of inline.
+  inlineMax: 1000,
+  testFileBytesMax: 1024 * 1024,
+  testOutputBytesMax: 64 * 1024,
 };
 const DIFFICULTIES = ["Easy", "Medium", "Hard"];
 
@@ -25,9 +29,16 @@ const STARTER = `Describe the task in a few sentences.
 - What each line of the input contains
 
 ### Output
-- What to print`;
+- What to print
 
-const emptyCase = () => ({ input: "", output: "", explanation: "" });
+### Constraints
+- Limits on the input, e.g. 1 ≤ n ≤ 10^5`;
+
+const emptyCase = () => ({ input: "", output: "", explanation: "", inputFile: null, outputFile: null });
+
+const hasHeading = (text, word) => new RegExp(`^#{1,6}\\s*${word}\\b`, "im").test(text);
+
+const byteLength = (text) => new Blob([text]).size;
 
 function blankForm() {
   return {
@@ -49,7 +60,7 @@ function formFromProblem(problem) {
     topics: problem.topics,
     description: problem.description,
     samples: problem.samples.map((sample) => ({ explanation: "", ...sample })),
-    hiddenTests: problem.hiddenTests.map((test) => ({ ...test, explanation: "" })),
+    hiddenTests: problem.hiddenTests.map((test) => ({ ...emptyCase(), ...test, explanation: "" })),
   };
 }
 
@@ -59,9 +70,15 @@ function checklist(form) {
   return [
     { key: "title", label: "Title", done: form.title.trim().length >= LIMITS.titleMin, hint: "At least 3 characters." },
     { key: "statement", label: "Statement", done: description.length >= LIMITS.descriptionMin && description !== STARTER, hint: "Replace the starter text with your problem." },
+    {
+      key: "format",
+      label: "Input, output, constraints",
+      done: hasHeading(description, "input") && hasHeading(description, "output") && hasHeading(description, "constraints"),
+      hint: "Add ### Input, ### Output and ### Constraints sections, so seekers know the format and the input sizes.",
+    },
     { key: "topics", label: "Topics", done: form.topics.length > 0, hint: "Choose at least one topic." },
     { key: "samples", label: "Examples", done: form.samples.every((sample) => sample.output.trim()), hint: "Every example needs an expected output." },
-    { key: "hidden", label: "Hidden tests", done: form.hiddenTests.length > 0 && form.hiddenTests.every((test) => test.output.trim()), hint: "Every hidden test needs an expected output." },
+    { key: "hidden", label: "Hidden tests", done: form.hiddenTests.length > 0 && form.hiddenTests.every((test) => test.outputFile || test.output.trim()), hint: "Every hidden test needs an expected output." },
   ];
 }
 
@@ -79,6 +96,77 @@ function CodeArea({ value, onChange, label, maxLength, placeholder }) {
       spellCheck={false}
       onChange={(event) => onChange(event.target.value)}
     />
+  );
+}
+
+// One side (input or expected output) of a hidden test: typed text, or an uploaded .txt file.
+function TestSide({ index, kind, test, onChange }) {
+  const fileKey = `${kind}File`;
+  const file = test[fileKey];
+  const label = `Hidden test ${index + 1} ${kind === "input" ? "input" : "expected output"}`;
+  const max = kind === "input" ? LIMITS.testFileBytesMax : LIMITS.testOutputBytesMax;
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function pick(event) {
+    const chosen = event.target.files?.[0];
+    event.target.value = "";
+    if (!chosen) return;
+    setError("");
+    if (chosen.size > max) {
+      setError(`That file is ${formatBytes(chosen.size)}. The ${kind === "input" ? "input" : "expected output"} can be at most ${formatBytes(max)}.`);
+      return;
+    }
+    setBusy(true);
+    try {
+      const uploaded = await uploadTestFile(await chosen.text());
+      onChange({ [kind]: "", [fileKey]: uploaded });
+    } catch (requestError) {
+      setError(errorText(requestError, "Could not upload the file."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const uploadButton = (text) => (
+    <label className={`pe-file-button${busy ? " pe-file-button--busy" : ""}`}>
+      <Icon name="upload" className="pb-icon pb-icon--tiny" /> {busy ? "Uploading…" : text}
+      <input type="file" accept=".txt,.in,.out,text/plain" className="pb-sr-only" disabled={busy} onChange={pick} aria-label={`${text}: ${label}`} />
+    </label>
+  );
+
+  if (file) {
+    return (
+      <div className="pe-file" aria-label={label}>
+        <div className="pe-file-head">
+          <Icon name="file" className="pb-icon pb-icon--small" />
+          <strong>{formatBytes(file.bytes)}</strong>
+          <span>{file.lines.toLocaleString()} line{file.lines === 1 ? "" : "s"}</span>
+        </div>
+        <pre className="pe-file-preview">{file.preview || " "}{file.lines > 6 ? "\n…" : ""}</pre>
+        <div className="pe-file-actions">
+          <button type="button" className="pe-file-button" onClick={() => downloadTestFile(file._id).catch((requestError) => setError(errorText(requestError)))}>
+            <Icon name="download" className="pb-icon pb-icon--tiny" /> Download
+          </button>
+          {uploadButton("Replace")}
+          <button type="button" className="pe-file-button" onClick={() => onChange({ [fileKey]: null })}>
+            Type instead
+          </button>
+        </div>
+        {error && <p className="pe-file-error">{error}</p>}
+      </div>
+    );
+  }
+  const long = test[kind].length > LIMITS.inlineMax;
+  return (
+    <div className="pe-side">
+      <CodeArea label={label} maxLength={LIMITS.hiddenTextMax} value={test[kind]} onChange={(value) => onChange({ [kind]: value })} />
+      <div className="pe-side-foot">
+        {uploadButton("Upload .txt")}
+        {long && <span className="pe-side-note">Long test: saved as a file when you publish.</span>}
+      </div>
+      {error && <p className="pe-file-error">{error}</p>}
+    </div>
   );
 }
 
@@ -189,6 +277,22 @@ export default function EditorPage({ user, slug }) {
     setError("");
     setSaving(true);
     try {
+      // Long typed tests are uploaded as files, so the form stays small however big the tests are.
+      const hiddenTests = [];
+      for (const [index, test] of form.hiddenTests.entries()) {
+        const next = { ...test };
+        for (const kind of ["input", "output"]) {
+          const fileKey = `${kind}File`;
+          if (next[fileKey] || next[kind].length <= LIMITS.inlineMax) continue;
+          if (kind === "output" && byteLength(next.output) > LIMITS.testOutputBytesMax) {
+            throw new Error(`Hidden test ${index + 1}: the expected output must be 64 KB or smaller.`);
+          }
+          next[fileKey] = await uploadTestFile(next[kind]);
+          next[kind] = "";
+        }
+        hiddenTests.push(next);
+      }
+      setForm((current) => ({ ...current, hiddenTests }));
       const body = {
         title: form.title,
         difficulty: form.difficulty,
@@ -196,12 +300,17 @@ export default function EditorPage({ user, slug }) {
         topics: form.topics,
         description: form.description,
         samples: form.samples.map(({ input, output, explanation }) => ({ input, output, explanation })),
-        hiddenTests: form.hiddenTests.map(({ input, output }) => ({ input, output })),
+        hiddenTests: hiddenTests.map(({ input, output, inputFile, outputFile }) => ({
+          input,
+          output,
+          ...(inputFile ? { inputFile: inputFile._id } : {}),
+          ...(outputFile ? { outputFile: outputFile._id } : {}),
+        })),
       };
       const result = editing ? await problemApi.update(problemId, body) : await problemApi.create(body);
       window.location.assign(`/problems/${result.problem.slug}`);
     } catch (requestError) {
-      setError(errorText(requestError, "Could not save the problem."));
+      setError(requestError instanceof Error && !("status" in requestError) ? requestError.message : errorText(requestError, "Could not save the problem."));
       setSaving(false);
     }
   }
@@ -324,7 +433,7 @@ export default function EditorPage({ user, slug }) {
             <Section
               number="2"
               title="Statement"
-              hint="Markdown: ### heading, **bold**, `code`, - lists, ``` code blocks. 10^5 becomes a superscript."
+              hint="Markdown: ### heading, **bold**, `code`, - lists, ``` code blocks. 10^5 becomes a superscript. Keep the Input, Output and Constraints sections."
               done={isDone("statement")}
             >
               <textarea
@@ -379,7 +488,7 @@ export default function EditorPage({ user, slug }) {
             <Section
               number="4"
               title="Hidden tests"
-              hint="Only you can see these. They grade job seekers' solutions, so cover edge cases."
+              hint="Only you can see these. They grade job seekers' solutions: cover edge cases, and add a large input (upload a .txt file, up to 1 MB) so slow solutions hit the time limit."
               done={isDone("hidden")}
               aside={<em className="pe-count">{form.hiddenTests.length}/{LIMITS.hiddenTestsMax}</em>}
             >
@@ -393,8 +502,8 @@ export default function EditorPage({ user, slug }) {
                 {form.hiddenTests.map((test, index) => (
                   <div key={index} className="pe-test">
                     <span className="pe-test-number">{index + 1}</span>
-                    <CodeArea label={`Hidden test ${index + 1} input`} maxLength={LIMITS.hiddenTextMax} value={test.input} onChange={(value) => updateCase("hiddenTests", index, { input: value })} />
-                    <CodeArea label={`Hidden test ${index + 1} expected output`} maxLength={LIMITS.hiddenTextMax} value={test.output} onChange={(value) => updateCase("hiddenTests", index, { output: value })} />
+                    <TestSide index={index} kind="input" test={test} onChange={(changes) => updateCase("hiddenTests", index, changes)} />
+                    <TestSide index={index} kind="output" test={test} onChange={(changes) => updateCase("hiddenTests", index, changes)} />
                     <button
                       type="button"
                       className="pe-remove"
