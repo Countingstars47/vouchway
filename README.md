@@ -88,6 +88,20 @@ should run the service as a non-root user with Chrome sandbox support. If the
 managed browser download is disabled, set `PUPPETEER_EXECUTABLE_PATH` to an
 installed compatible Chrome/Chromium executable.
 
+## AI Fit Check
+
+Signed-in job seekers can open AI Fit Check at `/dashboard/fit-check` to analyze
+an owned Resume Workspace resume against a job description. The backend calls
+the Google Gemini API; set `GEMINI_API_KEY` and `GEMINI_MODEL` in
+`server/.env`. Gemini credentials are never sent to the frontend.
+
+Reports are private to their owner by default. Fit Check reuses a completed
+report only when both the selected resume's analysis content and the job
+description match. Each new Gemini request counts toward a limit of 10 per
+user per Asia/Dhaka calendar day. Owners can create or revoke a secure,
+read-only share link; shared responses omit the resume, job description, and
+account information.
+
 ## Project structure
 
 ```text

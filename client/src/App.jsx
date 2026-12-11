@@ -6,6 +6,7 @@ import { AccountLinks, DashboardNotice } from "./common/AccountLinks.jsx";
 import CodingDashboardCard from "./features/coding/DashboardCard.jsx";
 import ReferralDashboardCard from "./features/referrals/DashboardCard.jsx";
 import JobBoard from "./JobBoard";
+import FitCheckPage from "./features/fit-check/FitCheckPage.jsx";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const USERNAME_PATTERN = /^[a-z0-9_]+$/;
@@ -903,6 +904,9 @@ function App() {
   if (path === "/jobs") return <DashboardPage showJobs />;
   if (path === "/dashboard/resumes" || path.startsWith("/dashboard/resumes/")) {
     return <ResumeWorkspace />;
+  }
+  if (path === "/dashboard/fit-check" || path.startsWith("/fit-check/shared/")) {
+    return <FitCheckPage />;
   }
   if (path === "/") return <LandingPage />;
   return <LoginPage />;

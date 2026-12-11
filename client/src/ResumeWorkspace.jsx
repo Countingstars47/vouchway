@@ -346,6 +346,7 @@ function ResumeList({ token }) {
         <div className="resume-list-heading">
           <h2>Your resumes</h2>
           {!loading && <span>{resumes.length} {resumes.length === 1 ? "resume" : "resumes"}</span>}
+          <a className="resume-secondary-button" href="/dashboard/fit-check">AI Fit Check</a>
         </div>
         {loading ? (
           <div className="resume-inline-loading" role="status">Loading resumes…</div>
