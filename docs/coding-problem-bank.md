@@ -8,11 +8,12 @@ the Online Code Runner (Module 2), which grades solutions against each problem's
 
 | Who | Can |
 | --- | --- |
-| Verified referrer | Add a problem (title, Markdown statement, difficulty, 1–5 topics, time limit 1–5 s, 1–2 sample tests, 1–10 hidden tests). Edit or delete their own problems. See their own hidden tests. |
-| Job seeker | Browse, search by title, filter by difficulty, topic and company, sort, and save (bookmark) problems. |
+| Verified referrer | Add a problem (title, Markdown statement with Input, Output and Constraints sections, difficulty, 1–5 topics, time limit 1–5 s, 1–2 sample tests, 1–10 hidden tests). Hidden tests can be typed or uploaded as `.txt` files (input up to 1 MB, expected output up to 64 KB), so large inputs can test speed. Edit or delete their own problems. See their own hidden tests. Test their own solution against every test (Code Runner), which gives the problem a **Tested by author** badge. |
+| Job seeker | Browse, search by title, filter by difficulty, topic and company, sort, save (bookmark) problems, and solve them with the [Online Code Runner](online-code-runner.md) (✓ solved markers, a Solved view). |
 | Pending referrer / admin | Browse only. |
 
-Every problem shows the company and the verified referrer who posted it.
+Every problem shows the company and the verified referrer who posted it. Problems by
+suspended referrers are hidden from browsing (direct links, bookmarks and submissions still work).
 
 ## Design decisions
 
@@ -29,6 +30,11 @@ Every problem shows the company and the verified referrer who posted it.
 - **Fixed topic list.** Topics come from one list (`constants.js`) so filters stay meaningful.
 - **Safe statements.** Markdown is rendered by a small renderer that escapes all HTML first.
 - **Filters in the address bar.** A filtered list can be refreshed, shared or returned to.
+- **Big tests as files.** A hidden test longer than 1,000 characters is saved as a separate
+  `ProblemTestFile` (the editor uploads it as plain text), so the form stays small however
+  large the tests are. Uploads not attached to a problem expire after a day.
+- **Tested by author.** `testedVersion` records which version the author's own solution passed;
+  any edit bumps `version`, so the badge disappears until the author tests again.
 - **Server-side rules.** Limits, ownership, approval (`requireApprovedReferrer`) and an
   active company are all checked on the server, not just in the page.
 
@@ -55,12 +61,15 @@ All endpoints need `Authorization: Bearer <token>`.
 | `GET` | `/api/problems?search=&difficulty=Easy,Medium&topic=&company=&sort=&page=&limit=` | Signed in | Browse; `saved=true` (job seekers) or `mine=true` (referrers) |
 | `GET` | `/api/problems/:slug` | Signed in | One problem (hidden tests only for its author) |
 | `POST` | `/api/problems` | Approved referrer | Add a problem |
+| `POST` | `/api/problems/test-files` | Approved referrer | Upload a big hidden test (body: plain text, ≤ 1 MB); returns its id |
+| `GET` | `/api/problems/test-files/:id` | Its owner | Download it |
 | `PUT` | `/api/problems/:id` | Author | Edit (send the full problem) |
 | `DELETE` | `/api/problems/:id` | Author | Delete |
 | `POST` | `/api/problems/:id/bookmark` | Job seeker | Save |
 | `DELETE` | `/api/problems/:id/bookmark` | Job seeker | Remove from saved |
 
-Sorts: `newest`, `oldest`, `easiest`, `hardest`, `saved` (most saved).
+Sorts: `newest`, `oldest`, `easiest`, `hardest`, `saved` (most saved). Job seekers can also
+pass `solved=true`.
 
 Problem body:
 
@@ -72,7 +81,10 @@ Problem body:
   "topics": ["Strings", "Sliding Window"],
   "timeLimit": 2,
   "samples": [{ "input": "abcabcbb", "output": "3", "explanation": "abc has length 3." }],
-  "hiddenTests": [{ "input": "bbbbb", "output": "1" }]
+  "hiddenTests": [
+    { "input": "bbbbb", "output": "1" },
+    { "inputFile": "<id from POST /api/problems/test-files>", "output": "26" }
+  ]
 }
 ```
 
@@ -84,6 +96,8 @@ server/src/features/coding/
   validation.js           checks a problem form; makes link slugs
   models/Problem.js       the problem (no hidden tests)
   models/ProblemTestSet.js  hidden tests, one set per problem
+  models/ProblemTestFile.js big hidden tests uploaded as text files
+  problemTests.js         resolves, attaches and releases test files; loads tests for grading
   models/ProblemBookmark.js
   problem.controller.js
   problem.routes.js       mounted at /api/problems

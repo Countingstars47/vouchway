@@ -36,6 +36,16 @@ export function VerifiedMark({ company }) {
   );
 }
 
+// The author's own solution passed every test of this version of the problem.
+export function TestedBadge({ small = false }) {
+  return (
+    <span className={`pb-tested${small ? " pb-tested--small" : ""}`} title="The author's own solution passes every test">
+      <Icon name="check" className="pb-icon pb-icon--tiny" />
+      Tested by author
+    </span>
+  );
+}
+
 export function Icon({ name, className = "pb-icon" }) {
   const paths = {
     search: <path d="M11 18a7 7 0 110-14 7 7 0 010 14zm9 2l-4.35-4.35" />,
@@ -47,6 +57,10 @@ export function Icon({ name, className = "pb-icon" }) {
     close: <path d="M7 7l10 10M17 7L7 17" />,
     plus: <path d="M12 5v14M5 12h14" />,
     filter: <path d="M4 6h16M7 12h10M10 18h4" />,
+    code: <path d="M8.5 7L3.5 12l5 5M15.5 7l5 5-5 5M13.5 4.5l-3 15" />,
+    file: <path d="M7 3.5h7l4.5 4.5v12.5h-11.5zM14 3.5V8h4.5" />,
+    upload: <path d="M12 15.5V4.5M7.5 9L12 4.5 16.5 9M5 19.5h14" />,
+    download: <path d="M12 4.5v11M7.5 11L12 15.5 16.5 11M5 19.5h14" />,
   };
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" className={className} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -135,6 +149,12 @@ export function Notice({ kind = "error", children }) {
       {children}
     </div>
   );
+}
+
+export function formatBytes(bytes) {
+  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(2)} MB`;
+  if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${bytes} bytes`;
 }
 
 export function errorText(error, fallback = "Something went wrong. Check your connection.") {

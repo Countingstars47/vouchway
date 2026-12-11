@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import PageShell from "../../common/PageShell.jsx";
-import { problemApi } from "./api.js";
+import { runnerApi } from "../code-runner/api.js";
+import { downloadTestFile, problemApi } from "./api.js";
 import ProblemView from "./ProblemView.jsx";
-import { BookmarkButton, Icon, Notice, VerifiedMark, errorText } from "./ui.jsx";
+import { BookmarkButton, Icon, Notice, TestedBadge, VerifiedMark, errorText, formatBytes } from "./ui.jsx";
 
 function formatDate(value) {
   return new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
@@ -66,6 +67,21 @@ function OwnerActions({ problem }) {
   );
 }
 
+function TestCell({ text, file }) {
+  if (!file) return <pre>{text || " "}</pre>;
+  return (
+    <div className="pd-test-file">
+      <span>
+        <Icon name="file" className="pb-icon pb-icon--tiny" /> {formatBytes(file.bytes)} · {file.lines.toLocaleString()} lines
+      </span>
+      <pre>{file.preview}{file.lines > 6 ? "\n…" : ""}</pre>
+      <button type="button" className="pd-test-download" onClick={() => downloadTestFile(file._id).catch(() => {})}>
+        <Icon name="download" className="pb-icon pb-icon--tiny" /> Download
+      </button>
+    </div>
+  );
+}
+
 function HiddenTests({ tests }) {
   return (
     <section className="pb-panel pd-hidden" aria-labelledby="hidden-tests-title">
@@ -84,8 +100,8 @@ function HiddenTests({ tests }) {
         {tests.map((test, index) => (
           <div key={index} className="pd-test-row">
             <span className="pd-test-number">{index + 1}</span>
-            <pre>{test.input || " "}</pre>
-            <pre>{test.output}</pre>
+            <TestCell text={test.input} file={test.inputFile} />
+            <TestCell text={test.output} file={test.outputFile} />
           </div>
         ))}
       </div>
@@ -95,12 +111,16 @@ function HiddenTests({ tests }) {
 
 export default function ProblemPage({ user, slug }) {
   const [problem, setProblem] = useState(null);
+  const [stats, setStats] = useState(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
     problemApi
       .get(slug)
-      .then((data) => setProblem(data.problem))
+      .then((data) => {
+        setProblem(data.problem);
+        runnerApi.stats(data.problem._id).then((result) => setStats(result.stats)).catch(() => {});
+      })
       .catch((requestError) => setError(errorText(requestError, "Could not load this problem.")));
   }, [slug]);
 
@@ -146,6 +166,25 @@ export default function ProblemPage({ user, slug }) {
           <aside className="pd-aside" aria-label="About this problem">
             <div className="pb-panel pd-aside-panel">
               {seeker && (
+                <a className="pb-btn pb-btn--primary pb-btn--large pd-solve" href={`/problems/${problem.slug}/solve`}>
+                  <Icon name="code" className="pb-icon pb-icon--small" /> {problem.solved ? "Solve again" : "Solve"}
+                </a>
+              )}
+              {problem.isOwner && (
+                <a className="pb-btn pd-solve" href={`/problems/${problem.slug}/solve`}>
+                  <Icon name="code" className="pb-icon pb-icon--small" /> Test your solution
+                </a>
+              )}
+              {problem.testedByAuthor ? (
+                <TestedBadge />
+              ) : (
+                problem.isOwner && (
+                  <p className="pd-aside-note">
+                    Run your own solution against every test to show seekers this problem is solvable.
+                  </p>
+                )
+              )}
+              {seeker && (
                 <>
                   <BookmarkButton problem={problem} />
                   <p className="pd-aside-note">
@@ -183,6 +222,18 @@ export default function ProblemPage({ user, slug }) {
                   <dd>{problem.bookmarkCount}</dd>
                 </div>
                 <div>
+                  <dt>Submissions</dt>
+                  <dd>{stats ? stats.submissions : "–"}</dd>
+                </div>
+                <div>
+                  <dt>Accepted</dt>
+                  <dd>{stats?.acceptanceRate === null || !stats ? "–" : `${stats.acceptanceRate}%`}</dd>
+                </div>
+                <div>
+                  <dt>Solved by</dt>
+                  <dd>{stats ? `${stats.solvers} ${stats.solvers === 1 ? "person" : "people"}` : "–"}</dd>
+                </div>
+                <div>
                   <dt>Added</dt>
                   <dd>{formatDate(problem.createdAt)}</dd>
                 </div>
@@ -193,6 +244,15 @@ export default function ProblemPage({ user, slug }) {
                   </div>
                 )}
               </dl>
+              {seeker && stats?.mine.attempts > 0 && (
+                <p className="pd-aside-note">
+                  {problem.solved ? (
+                    <strong className="pd-solved-note">✓ You solved this. </strong>
+                  ) : null}
+                  You've submitted {stats.mine.attempts} time{stats.mine.attempts === 1 ? "" : "s"}.{" "}
+                  <a href={`/problems/${problem.slug}/solve?tab=submissions`}>See your submissions</a>
+                </p>
+              )}
               <p className="pd-aside-note">
                 Solutions are graded against the hidden tests. Job seekers never see them.
               </p>

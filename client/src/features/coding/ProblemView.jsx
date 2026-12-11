@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { renderInline, renderMarkdown } from "./markdown.js";
-import { DifficultyBadge, Icon, TopicChips, VerifiedMark } from "./ui.jsx";
+import { DifficultyBadge, Icon, TestedBadge, TopicChips, VerifiedMark } from "./ui.jsx";
 
 // How a problem looks to job seekers. Used by the problem page and by the
 // editor's live preview, so the preview is always exactly what seekers will see.
@@ -17,10 +17,12 @@ export default function ProblemView({ problem, actions = null, placeholder = fal
           </h1>
           <div className="pv-meta">
             <DifficultyBadge value={problem.difficulty} />
-            <span className="pv-meta-item">
+            <span className="pv-meta-item" title="Time limit per test, and memory limit">
               <Icon name="clock" className="pb-icon pb-icon--small" />
-              {problem.timeLimit} s limit
+              {problem.timeLimit} s · 256 MB
             </span>
+            {problem.solved && <span className="pv-solved">✓ Solved</span>}
+            {problem.testedByAuthor && <TestedBadge small />}
             {problem.company && (
               <span className="pv-meta-item">
                 <Icon name="building" className="pb-icon pb-icon--small" />

@@ -32,9 +32,12 @@ const problemSchema = new mongoose.Schema(
     hiddenTestCount: { type: Number, required: true, min: 1, max: 10 },
     company: { type: mongoose.Schema.Types.ObjectId, ref: "Company", required: true },
     author: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
-    // Bumped on every edit; the Code Runner (Module 2) records which version it graded.
+    // Bumped on every edit; the Code Runner records which version it graded.
     version: { type: Number, required: true, default: 1 },
     bookmarkCount: { type: Number, required: true, default: 0, min: 0 },
+    // The version whose tests the author's own solution passed ("Tested by author").
+    // An edit bumps `version`, so the badge disappears until the author tests again.
+    testedVersion: { type: Number, default: null },
     // Soft delete: keeps the record for submissions that point to it later.
     deletedAt: { type: Date, default: null },
   },

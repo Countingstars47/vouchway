@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import PageShell from "../../common/PageShell.jsx";
 import { problemApi } from "./api.js";
-import { BookmarkButton, DifficultyText, Icon, Notice, TopicChips, VerifiedMark, errorText } from "./ui.jsx";
+import { BookmarkButton, DifficultyText, Icon, Notice, TestedBadge, TopicChips, VerifiedMark, errorText } from "./ui.jsx";
 
 const PAGE_SIZE = 15;
 const DIFFICULTIES = ["Easy", "Medium", "Hard"];
@@ -22,7 +22,7 @@ function readFilters() {
     topic: params.get("topic") || "",
     company: params.get("company") || "",
     sort: SORTS[params.get("sort")] ? params.get("sort") : "newest",
-    view: ["saved", "mine"].includes(params.get("view")) ? params.get("view") : "all",
+    view: ["saved", "solved", "mine"].includes(params.get("view")) ? params.get("view") : "all",
     page: Math.max(1, Number.parseInt(params.get("page"), 10) || 1),
   };
 }
@@ -52,7 +52,7 @@ function FacetButton({ active, count, onClick, children, dot }) {
 
 function Sidebar({ user, facets, filters, update, toggleDifficulty }) {
   const views = [["all", "All problems", facets?.total]];
-  if (user.role === "job_seeker") views.push(["saved", "Saved", facets?.saved]);
+  if (user.role === "job_seeker") views.push(["saved", "Saved", facets?.saved], ["solved", "Solved", facets?.solved]);
   if (user.role === "referrer") views.push(["mine", "My problems", facets?.mine]);
 
   const topics = facets
@@ -122,9 +122,18 @@ function ProblemRow({ problem, user, onSavedChange }) {
       )}
       <div className="pb-cell pb-cell--title" role="cell">
         {/* The link covers the whole row (see .pb-row-link::after). */}
-        <a className="pb-row-link" href={`/problems/${problem.slug}`}>
-          {problem.title}
-        </a>
+        <div className="pb-row-title">
+          {problem.solved && (
+            <span className="pb-solved" title="You solved this">
+              <Icon name="check" className="pb-icon pb-icon--tiny" />
+              <span className="pb-sr-only">Solved:</span>
+            </span>
+          )}
+          <a className="pb-row-link" href={`/problems/${problem.slug}`}>
+            {problem.title}
+          </a>
+          {problem.testedByAuthor && <TestedBadge small />}
+        </div>
         <TopicChips topics={problem.topics} small />
       </div>
       <div className="pb-cell pb-cell--difficulty" role="cell">
@@ -186,6 +195,7 @@ export default function BrowsePage({ user }) {
         company: filters.company,
         sort: filters.sort,
         saved: filters.view === "saved" ? "true" : "",
+        solved: filters.view === "solved" ? "true" : "",
         mine: filters.view === "mine" ? "true" : "",
         page: filters.page,
         limit: PAGE_SIZE,
@@ -228,7 +238,9 @@ export default function BrowsePage({ user }) {
       ? { title: "No problems match", text: "Try removing a filter.", action: ["Clear filters", clearAll] }
       : filters.view === "saved"
         ? { title: "Nothing saved yet", text: "Use the bookmark next to a problem to keep it here for later practice." }
-        : filters.view === "mine"
+        : filters.view === "solved"
+          ? { title: "Nothing solved yet", text: "Open a problem and press Solve. Problems you get Accepted on show up here." }
+          : filters.view === "mine"
           ? { title: "You haven't shared a problem yet", text: "Add a problem your team asks in interviews. It's tagged with your company." }
           : { title: "No problems yet", text: "Verified referrers haven't shared any problems yet." };
 
@@ -257,6 +269,11 @@ export default function BrowsePage({ user }) {
                 onChange={(event) => setSearchText(event.target.value)}
               />
             </label>
+            {user.role === "job_seeker" && (
+              <a className="pb-btn pb-btn--large" href="/problems/submissions">
+                My submissions
+              </a>
+            )}
             {canAdd && (
               <a className="pb-btn pb-btn--primary pb-btn--large" href="/problems/new">
                 <Icon name="plus" className="pb-icon pb-icon--small" /> Add problem
