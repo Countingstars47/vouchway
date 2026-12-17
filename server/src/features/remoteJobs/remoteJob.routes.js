@@ -1,0 +1,10 @@
+const router = require('express').Router();
+const {authenticateToken} = require('../../middleware/auth.middleware');
+const {authorizeRoles} = require('../../middleware/authorization.middleware');
+const jobs = require('./remoteJob.controller');
+router.use(authenticateToken, authorizeRoles('job_seeker'));
+router.get('/', jobs.list);
+router.get('/saved', jobs.saved);
+router.post('/:id/save', jobs.save);
+router.delete('/:id/save', jobs.remove);
+module.exports = router;

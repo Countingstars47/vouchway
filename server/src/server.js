@@ -4,6 +4,7 @@ require("dotenv").config({ path: path.resolve(__dirname, "../.env") });
 const mongoose = require("mongoose");
 const app = require("./app");
 const connectDB = require("./config/db");
+const { startAlertScheduler, stopAlertScheduler } = require("./features/jobAlerts/alert.service");
 const { closeResumePdfBrowser } = require("./services/resumePdf.service");
 
 const port = process.env.PORT || 5000;
@@ -13,6 +14,7 @@ let isShuttingDown = false;
 async function startServer() {
   try {
     await connectDB();
+    startAlertScheduler();
     httpServer = app.listen(port, () => {
       console.log(`VouchWay API is running on port ${port}`);
     });
@@ -25,6 +27,7 @@ async function startServer() {
 async function shutdown(signal) {
   if (isShuttingDown) return;
   isShuttingDown = true;
+  stopAlertScheduler();
   console.log(`VouchWay API shutting down (${signal}).`);
 
   try {
