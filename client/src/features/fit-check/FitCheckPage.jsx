@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getToken } from "../../common/session.js";
 import { fitCheckApi } from "./api.js";
+import ResumeCoachPanel from "./ResumeCoachPanel.jsx";
 import "./fitCheck.css";
 
 const SCORE_CATEGORIES = [
@@ -123,6 +124,8 @@ function ReportResults({ report, onShare, onRevoke, shareUrl, sharing, shareMess
           ) : <p>No important missing keywords were identified.</p>}
         </section>
       </div>
+
+      {onShare && <ResumeCoachPanel key={report._id} reportId={report._id} />}
 
       {onShare && (
         <div className="fit-check-share-panel">
@@ -307,7 +310,7 @@ function PrivateFitCheck() {
                   required
                 />
                 <div className="fit-check-form-footer">
-                  <span>{jobDescription.length.toLocaleString()} / 20,000 characters · 10 new AI analyses per Dhaka day</span>
+                  <span>{jobDescription.length.toLocaleString()} / 20,000 characters · 10 Fit Check and Coach requests per Dhaka day</span>
                   <button className="fit-check-button" type="submit" disabled={!resumes.length || analyzing || jobDescription.trim().length < 20}>
                     {analyzing ? "Analyzing…" : "Check resume fit"}
                   </button>

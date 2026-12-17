@@ -24,6 +24,45 @@ const weaknessSchema = new mongoose.Schema(
   { _id: false },
 );
 
+const coachTargetSchema = new mongoose.Schema(
+  {
+    section: {
+      type: String,
+      enum: ["summary", "workExperience", "projects", "education", "achievements"],
+      required: true,
+    },
+    index: { type: Number, min: 0, default: null },
+    field: {
+      type: String,
+      enum: ["summary", "responsibilities", "description"],
+      required: true,
+    },
+  },
+  { _id: false },
+);
+
+const coachSuggestionSchema = new mongoose.Schema(
+  {
+    id: { type: String, required: true, maxlength: 36 },
+    target: { type: coachTargetSchema, required: true },
+    originalText: { type: String, required: true, maxlength: 5000 },
+    suggestedText: { type: String, required: true, maxlength: 5000 },
+    reason: { type: String, required: true, maxlength: 600 },
+    sourceEvidence: { type: String, required: true, maxlength: 5000 },
+  },
+  { _id: false },
+);
+
+const coachSaveSchema = new mongoose.Schema(
+  {
+    requestHash: { type: String, required: true, minlength: 64, maxlength: 64 },
+    resumeId: { type: mongoose.Schema.Types.ObjectId, ref: "Resume", required: true },
+    status: { type: String, enum: ["saving", "saved"], required: true },
+    savedAt: { type: Date, default: null },
+  },
+  { _id: false },
+);
+
 const fitCheckReportSchema = new mongoose.Schema(
   {
     owner: {
@@ -38,6 +77,7 @@ const fitCheckReportSchema = new mongoose.Schema(
     },
     resumeTitle: { type: String, required: true, maxlength: 120 },
     resumeContentHash: { type: String, required: true, minlength: 64, maxlength: 64 },
+    resumeSnapshotHash: { type: String, default: null, minlength: 64, maxlength: 64 },
     jobDescriptionHash: { type: String, required: true, minlength: 64, maxlength: 64 },
     jobDescription: { type: String, required: true, maxlength: 20000 },
     status: { type: String, enum: ["processing", "completed"], default: "processing", required: true },
@@ -53,6 +93,8 @@ const fitCheckReportSchema = new mongoose.Schema(
     skillGaps: { type: [gapSchema], default: [] },
     weaknesses: { type: [weaknessSchema], default: [] },
     missingKeywords: { type: [String], default: [] },
+    coachSuggestions: { type: [coachSuggestionSchema], default: [] },
+    coachSave: { type: coachSaveSchema, default: undefined },
     shareTokenHash: { type: String, default: null, select: false },
     shareCreatedAt: { type: Date, default: null },
   },

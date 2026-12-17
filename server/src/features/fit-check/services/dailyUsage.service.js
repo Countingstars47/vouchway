@@ -3,7 +3,7 @@ const { dhakaDateKey } = require("../validation");
 
 class DailyUsageLimitError extends Error {
   constructor() {
-    super("You have reached the daily AI Fit Check limit. Try again tomorrow.");
+    super("You have reached the daily AI request limit. Try again tomorrow.");
     this.name = "DailyUsageLimitError";
     this.status = 429;
   }

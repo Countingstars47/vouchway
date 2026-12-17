@@ -469,6 +469,220 @@
   font-size: 0.74rem;
 }
 
+.resume-coach-panel {
+  display: grid;
+  gap: 18px;
+  padding: 20px;
+  border: 1px solid #deddf4;
+  border-radius: 13px;
+  background: #fafaff;
+}
+
+.resume-coach-intro,
+.resume-coach-suggestion-heading,
+.resume-coach-review-actions,
+.resume-coach-save-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.resume-coach-intro h3 {
+  margin: 0 0 5px;
+  color: #30304b;
+  font-size: 1rem;
+}
+
+.resume-coach-intro p:last-child {
+  margin: 0;
+  color: #77778d;
+  font-size: 0.76rem;
+  line-height: 1.5;
+}
+
+.resume-coach-content {
+  display: grid;
+  gap: 14px;
+}
+
+.resume-coach-suggestion,
+.resume-coach-preview {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid #e6e6f0;
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+.resume-coach-suggestion-heading h4 {
+  margin: 0;
+  color: #383853;
+  font-size: 0.81rem;
+}
+
+.resume-coach-decision {
+  color: #77778d;
+  font-size: 0.7rem;
+  font-weight: 650;
+  text-transform: capitalize;
+}
+
+.resume-coach-decision--accepted {
+  color: #3e7650;
+}
+
+.resume-coach-decision--rejected {
+  color: #9a4a4a;
+}
+
+.resume-coach-comparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.resume-coach-comparison > div {
+  min-width: 0;
+  padding: 12px;
+  border-radius: 8px;
+  background: #f7f8fc;
+}
+
+.resume-coach-comparison > div:last-child {
+  background: #f2f1ff;
+}
+
+.resume-coach-comparison h5 {
+  margin: 0 0 6px;
+  color: #66667d;
+  font-size: 0.69rem;
+  font-weight: 700;
+}
+
+.resume-coach-comparison p,
+.resume-coach-reason,
+.resume-coach-evidence {
+  margin: 0;
+  color: #55556e;
+  font-size: 0.75rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.resume-coach-reason strong,
+.resume-coach-evidence strong {
+  color: #383853;
+}
+
+.resume-coach-evidence {
+  color: #77778d;
+  font-size: 0.7rem;
+}
+
+.resume-coach-decision-actions,
+.resume-coach-success {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.resume-coach-decision-actions [aria-pressed="true"] {
+  outline: 2px solid #7772ce;
+  outline-offset: 2px;
+}
+
+.resume-coach-panel button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.resume-coach-preview {
+  gap: 16px;
+  border-color: #d7d5f3;
+}
+
+.resume-coach-preview-heading {
+  padding-bottom: 12px;
+  border-bottom: 1px solid #e9e9f1;
+}
+
+.resume-coach-preview-heading h3 {
+  margin: 0 0 5px;
+  color: #30304b;
+  font-size: 1.04rem;
+}
+
+.resume-coach-preview-heading > p:last-child,
+.resume-coach-preview section > p,
+.resume-coach-preview article p {
+  margin: 5px 0 0;
+  color: #66667d;
+  font-size: 0.74rem;
+  line-height: 1.55;
+}
+
+.resume-coach-preview section h4 {
+  margin: 0 0 7px;
+  color: #383853;
+  font-size: 0.76rem;
+}
+
+.resume-coach-preview article + article {
+  margin-top: 9px;
+}
+
+.resume-coach-preview article strong {
+  color: #4a4965;
+  font-size: 0.74rem;
+}
+
+.resume-coach-save-actions {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+
+.resume-coach-save-actions > span {
+  color: #77778d;
+  font-size: 0.71rem;
+}
+
+.resume-coach-success {
+  padding: 13px;
+  border: 1px solid #cfe3d2;
+  border-radius: 9px;
+  background: #f4fbf5;
+  color: #42644a;
+  font-size: 0.76rem;
+}
+
+.resume-coach-success p {
+  flex-basis: 100%;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.resume-coach-success a {
+  color: #302d70;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.resume-coach-error {
+  padding: 12px;
+  border: 1px solid #efc8c8;
+  border-radius: 9px;
+  background: #fff7f7;
+  color: #8c3737;
+  font-size: 0.77rem;
+}
+
+.resume-coach-error p {
+  margin: 0 0 7px;
+}
+
 .fit-check-notice {
   margin: 0 0 18px;
   padding: 12px 14px;
@@ -526,5 +740,15 @@
 
   .fit-check-form-footer .fit-check-button {
     width: 100%;
+  }
+
+  .resume-coach-intro,
+  .resume-coach-save-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .resume-coach-comparison {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
