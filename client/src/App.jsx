@@ -6,6 +6,9 @@ import { AccountLinks, DashboardNotice } from "./common/AccountLinks.jsx";
 import CodingDashboardCard from "./features/coding/DashboardCard.jsx";
 import ReferralDashboardCard from "./features/referrals/DashboardCard.jsx";
 import JobBoard from "./JobBoard";
+import RemoteJobBoard from "./features/remoteJobs/RemoteJobBoard.jsx";
+import JobAlerts from "./features/jobAlerts/JobAlerts.jsx";
+import SalaryInsights from "./features/salaryInsights/SalaryInsights.jsx";
 import VouchDashboardCard from "./showcase/DashboardCard.jsx";
 import FitCheckPage from "./features/fit-check/FitCheckPage.jsx";
 
@@ -227,7 +230,12 @@ function LoginPage() {
         throw verificationError;
       }
 
-      window.location.assign(role === "admin" ? "/admin" : "/dashboard");
+      const nextJob = new URLSearchParams(window.location.search).get("job");
+      const nextPage = new URLSearchParams(window.location.search).get("next");
+      const destination = role === "job_seeker" && /^[a-f0-9]{24}$/i.test(nextJob || "")
+        ? "/jobs?job=" + nextJob
+        : role === "job_seeker" && nextPage === "job-alerts" ? "/job-alerts" : "/dashboard";
+      window.location.assign(role === "admin" ? "/admin" : destination);
     } catch (error) {
       setErrorMessage(
         error instanceof ApiError
@@ -661,15 +669,18 @@ function RegistrationPage() {
   );
 }
 
-function DashboardPage({ showJobs = false }) {
+function DashboardPage({ showJobs = false, showRemoteJobs = false, showAlerts = false, showSalary = false }) {
   const [user, setUser] = useState(null);
 
   useEffect(() => {
     let active = true;
     const token = window.sessionStorage.getItem(TOKEN_KEY);
+    const linkedJob = new URLSearchParams(window.location.search).get("job");
+    const loginPath = showJobs && /^[a-f0-9]{24}$/i.test(linkedJob || "")
+      ? "/login?job=" + linkedJob : showAlerts ? "/login?next=job-alerts" : "/login";
 
     if (!token) {
-      window.location.replace("/login");
+      window.location.replace(loginPath);
       return () => {
         active = false;
       };
@@ -692,7 +703,7 @@ function DashboardPage({ showJobs = false }) {
         if (error instanceof ApiError && [401, 403].includes(error.status)) {
           window.sessionStorage.removeItem(TOKEN_KEY);
         }
-        window.location.replace("/login");
+        window.location.replace(loginPath);
       });
 
     return () => {
@@ -709,6 +720,9 @@ function DashboardPage({ showJobs = false }) {
 
   if (!user) return null;
   if (showJobs) return <JobBoard user={user} request={jobRequest} onLogout={handleLogout} />;
+  if (showRemoteJobs) return <RemoteJobBoard user={user} request={jobRequest} onLogout={handleLogout} />;
+  if (showAlerts) return <JobAlerts user={user} request={jobRequest} onLogout={handleLogout} />;
+  if (showSalary) return <SalaryInsights user={user} request={jobRequest} onLogout={handleLogout} />;
 
   return (
     <div className="dashboard-page">
@@ -799,6 +813,8 @@ function DashboardPage({ showJobs = false }) {
               </a>
             </article>
           )}
+          {user.role === "job_seeker" && <article className="dashboard-feature-card"><h2>Remote Job Search</h2><p>Discover international remote opportunities.</p><a className="dashboard-feature-button" href="/remote-jobs">Explore Remote Jobs</a></article>}
+          {user.role === "job_seeker" && <><article className="dashboard-feature-card"><h2>Job Alerts</h2><p>Set weekly email alerts for matching jobs.</p><a className="dashboard-feature-button" href="/job-alerts">Manage alerts</a></article><article className="dashboard-feature-card"><h2>Salary Insights</h2><p>Compare local and remote pay in BDT.</p><a className="dashboard-feature-button" href="/salary-insights">Compare salaries</a></article></>}
           <CodingDashboardCard user={user} />
           <ReferralDashboardCard user={user} />
           <VouchDashboardCard user={user} />
@@ -904,6 +920,9 @@ function App() {
   if (path === "/login") return <LoginPage />;
   if (path === "/dashboard") return <DashboardPage />;
   if (path === "/jobs") return <DashboardPage showJobs />;
+  if (path === "/remote-jobs") return <DashboardPage showRemoteJobs />;
+  if (path === "/job-alerts") return <DashboardPage showAlerts />;
+  if (path === "/salary-insights") return <DashboardPage showSalary />;
   if (path === "/dashboard/resumes" || path.startsWith("/dashboard/resumes/")) {
     return <ResumeWorkspace />;
   }
@@ -914,4 +933,4 @@ function App() {
   return <LoginPage />;
 }
 
-export default App;
+export default App;

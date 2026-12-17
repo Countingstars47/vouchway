@@ -1,0 +1,10 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {filters,normalize,matchesLevel}=require('../src/features/remoteJobs/normalize');
+const raw={id:42,jobTitle:'Developer',companyName:'Company',url:'https://jobicy.com/jobs/42',jobLevel:'Entry Level',jobDescription:'<p>Hello</p><script>bad()</script>',salaryMin:1000,salaryMax:2000,salaryCurrency:'USD',salaryPeriod:'yearly'};
+test('normalizes original pay and BDT',()=>{const j=normalize(raw,{USD:1,BDT:120},new Date());assert.equal(j.salaryMinBDT,120000);assert.equal(j.salaryMaxBDT,240000);assert.equal(j.salaryPeriod,'yearly');assert.equal(j.externalId,'42')});
+test('missing rates preserve original salary',()=>{const j=normalize(raw,null,null);assert.equal(j.salaryMin,1000);assert.equal(j.salaryMinBDT,null)});
+test('missing pay is not zero',()=>{const j=normalize({...raw,salaryMin:null,salaryMax:0},{USD:1,BDT:120});assert.equal(j.salaryMin,null);assert.equal(j.salaryMax,null)});
+test('rejects unsafe URLs and strips markup',()=>{assert.equal(normalize({...raw,url:'javascript:alert(1)'},null),null);assert.equal(normalize(raw,null).description,'Hello')});
+test('normalizes search filters and rejects malformed values',()=>{assert.equal(filters({keyword:' React '}).keyword,'react');assert.throws(()=>filters({region:['apac']}));assert.throws(()=>filters({industry:'bad&value'}))});
+test('matches job level independent of punctuation',()=>{assert.equal(matchesLevel({level:'Entry Level'},'entry-level'),true);assert.equal(matchesLevel({level:'Senior'},'junior'),false)});

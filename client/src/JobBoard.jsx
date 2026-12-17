@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { SavedRemoteJobs } from './features/remoteJobs/RemoteJobBoard.jsx';
 
 const choices = {
   category: ['Software Engineering', 'QA', 'Data', 'DevOps', 'UI/UX Design', 'Product'],
@@ -60,7 +61,7 @@ function JobCard({ job, children, onDetails }) {
 export default function JobBoard({ user, request, onLogout }) {
   const seeker = user.role === 'job_seeker';
   const approved = user.role === 'referrer' && user.verificationStatus === 'approved';
-  const [tab, setTab] = useState(seeker ? 'browse' : 'mine');
+  const [tab, setTab] = useState(seeker ? (new URLSearchParams(window.location.search).has('saved') ? 'saved' : 'browse') : 'mine');
   const [filters, setFilters] = useState(emptyFilters);
   const [query, setQuery] = useState('');
   const [jobs, setJobs] = useState([]);
@@ -87,6 +88,13 @@ export default function JobBoard({ user, request, onLogout }) {
     }
     load(); return () => { active = false; };
   }, [tab, query, revision, seeker, approved, request]);
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('job');
+    if (!seeker || !id || !/^[a-f0-9]{24}$/i.test(id)) return;
+    let active = true;
+    request('/jobs/'+id).then(data=>{if(active)setDetail(data.job)}).catch(e=>{if(active)setError(e.message)});
+    return ()=>{active=false};
+  },[seeker,request]);
   function navigate(next) { setTab(next); setEditing(null); setDetail(null); setError(''); setNotice(''); }
   async function act(fn, message, next) {
     setBusy(true); setError(''); setNotice('');
@@ -107,6 +115,8 @@ export default function JobBoard({ user, request, onLogout }) {
       <div><p className="text-xs font-bold uppercase tracking-widest text-indigo-700">Module 1 · Local opportunities</p><h1 className="mt-2 text-3xl font-bold">Local Job Board</h1><p className="mt-2 text-slate-600">Explore technology careers in Bangladesh.</p></div>
       {!seeker && !approved ? <div className={panel}>Only job seekers and approved referrers can use the job board. Referrer verification: {user.verificationStatus || 'not applicable'}.</div> : <>
         <nav className="flex flex-wrap gap-2">{(seeker ? [['browse','Browse jobs'],['saved','Saved jobs']] : [['mine','Manage jobs'],['post','Post a job']]).map(([k,label]) => <button key={k} disabled={busy} className={tab===k ? primary : secondary} onClick={()=>navigate(k)}>{label}</button>)}</nav>
+        {seeker && <div className="flex flex-wrap gap-2"><a className={secondary} href="/remote-jobs">Explore remote jobs</a><a className={secondary} href="/job-alerts">Job alerts</a><a className={secondary} href="/salary-insights">Salary insights</a></div>}
+        {seeker && tab==='saved' && <><SavedRemoteJobs request={request}/><h2 className="text-xl font-bold">Saved local jobs</h2></>}
         {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-red-800">{error}</p>}
         {notice && <p role="status" className="rounded-lg bg-green-50 p-3 text-green-800">{notice}</p>}
         {(tab==='post'||tab==='edit') ? <JobForm key={editing?._id || 'new'} initial={editing} busy={busy} onCancel={()=>navigate('mine')} onSubmit={body=>act(()=>request(editing?`/jobs/${editing._id}`:'/jobs',{method:editing?'PUT':'POST',body}),editing?'Job updated.':'Job published.','mine')} /> : <>
