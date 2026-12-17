@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { showcaseApi } from "./api";
 import LanguageChart from "./LanguageChart";
+import VouchCard from "./VouchCard";
+import { recordShowcaseVisit } from "./visits";
 
 function PublicShowcase({ username }) {
   const [state, setState] = useState({ loading: true, projects: [], profile: null, error: "" });
@@ -8,7 +10,10 @@ function PublicShowcase({ username }) {
   useEffect(() => {
     showcaseApi
       .getPublic(username)
-      .then((data) => setState({ loading: false, projects: data.projects, profile: data, error: "" }))
+      .then((data) => {
+        setState({ loading: false, projects: data.projects, profile: data, error: "" });
+        recordShowcaseVisit(username);
+      })
       .catch((error) => setState({ loading: false, projects: [], profile: null, error: error.message }));
   }, [username]);
 
@@ -40,6 +45,17 @@ function PublicShowcase({ username }) {
         )}
         {!state.loading && !state.error && state.projects.length === 0 && (
           <p className="mt-10 text-slate-500">No projects published yet.</p>
+        )}
+
+        {state.profile?.vouches?.length > 0 && (
+          <section className="mt-10">
+            <h2 className="text-lg font-semibold">Vouches</h2>
+            <div className="mt-4 grid gap-4">
+              {state.profile.vouches.map((vouch) => (
+                <VouchCard key={vouch._id} vouch={vouch} />
+              ))}
+            </div>
+          </section>
         )}
 
         <div className="mt-10">

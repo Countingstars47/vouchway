@@ -5,9 +5,8 @@ example `/u/lamia`) that anyone can open without logging in.
 
 - **Owner:** Lamia Chowdhury
 - **Pages:** `/showcase` (manage, login required) and `/u/<username>` (public)
-- **Status:** complete for Module 1. GitHub Import (Module 2) will add projects
-  with `source: "github"`; Vouches and Showcase Insights (Module 3) will extend
-  the public page.
+- **Status:** Project Showcase, GitHub Import (Module 2), Vouches and Showcase
+  Insights (Module 3) are built. See [vouches-and-insights.md](vouches-and-insights.md).
 
 ## What a user can do
 

@@ -59,9 +59,15 @@ function shapeRepo(repo) {
 async function fetchPublicRepos(username) {
   if (!isValidUsername(username)) throw new GitHubError(400, "Enter a valid GitHub username.");
   try {
-    const repos = await githubRequest(
-      `/users/${encodeURIComponent(username)}/repos?per_page=100&sort=pushed&type=owner`,
-    );
+    // GitHub sends at most 100 per page; read up to 3 pages.
+    const repos = [];
+    for (let page = 1; page <= 3; page += 1) {
+      const batch = await githubRequest(
+        `/users/${encodeURIComponent(username)}/repos?per_page=100&sort=pushed&type=owner&page=${page}`,
+      );
+      repos.push(...batch);
+      if (batch.length < 100) break;
+    }
     return repos.filter((repo) => !repo.fork).map(shapeRepo);
   } catch (error) {
     if (error instanceof GitHubError && error.status === 404) {

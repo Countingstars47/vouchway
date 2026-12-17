@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const Project = require("../models/Project");
 const User = require("../models/User");
 const { computeTopLanguages } = require("../services/github.service");
+const { publicVouches } = require("../features/showcase/vouch.controller");
 
 const EDITABLE_FIELDS = [
   "title",
@@ -189,6 +190,7 @@ const publicShowcase = handle(async (request, response) => {
     projects,
     // "Top Languages" chart: counted from the imported projects visitors can see.
     topLanguages: computeTopLanguages(projects),
+    vouches: await publicVouches(owner._id),
   });
 });
 
