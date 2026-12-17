@@ -6,6 +6,7 @@ import { AccountLinks, DashboardNotice } from "./common/AccountLinks.jsx";
 import CodingDashboardCard from "./features/coding/DashboardCard.jsx";
 import ReferralDashboardCard from "./features/referrals/DashboardCard.jsx";
 import JobBoard from "./JobBoard";
+import VouchDashboardCard from "./showcase/DashboardCard.jsx";
 import FitCheckPage from "./features/fit-check/FitCheckPage.jsx";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -800,6 +801,7 @@ function DashboardPage({ showJobs = false }) {
           )}
           <CodingDashboardCard user={user} />
           <ReferralDashboardCard user={user} />
+          <VouchDashboardCard user={user} />
         </section>
       </main>
     </div>
