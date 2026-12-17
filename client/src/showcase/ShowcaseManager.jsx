@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { getToken, showcaseApi } from "./api";
 import LanguageChart from "./LanguageChart";
+import { rememberOwnShowcase } from "./visits";
 
 const EMPTY = {
   title: "",
@@ -46,6 +47,7 @@ function ShowcaseManager() {
         return;
       }
       setMe(user);
+      rememberOwnShowcase(user.username);
       const data = await showcaseApi.listMine();
       setProjects(data.projects);
       setTopLanguages(data.topLanguages || []);
@@ -149,8 +151,17 @@ function ShowcaseManager() {
           </div>
         )}
 
+        <nav className="flex flex-wrap gap-3 text-sm font-medium">
+          <a href="/showcase/vouches" className="rounded-lg border border-emerald-200 bg-white px-4 py-2 text-emerald-800 hover:border-emerald-400">
+            Vouches
+          </a>
+          <a href="/showcase/insights" className="rounded-lg border border-emerald-200 bg-white px-4 py-2 text-emerald-800 hover:border-emerald-400">
+            Showcase insights
+          </a>
+        </nav>
+
         <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-emerald-100 bg-white p-4 text-sm">
-          <a href="/showcase/github" className="rounded-lg bg-slate-800 px-4 py-2 font-medium text-white">
+          <a href="/showcase/github" className="rounded-lg bg-slate-800 px-4 py-2 font-medium !text-white">
             Import from GitHub
           </a>
           {hasGithubProjects && (

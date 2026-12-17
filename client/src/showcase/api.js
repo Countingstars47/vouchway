@@ -40,4 +40,26 @@ export const showcaseApi = {
   githubImport: (username, repos) =>
     request("/github/import", { method: "POST", body: { username, repos }, auth: true }),
   githubRefresh: () => request("/github/refresh", { method: "POST", auth: true }),
+
+  // Vouches (job seeker)
+  vouches: () => request("/vouches", { auth: true }),
+  searchReferrers: (q) => request(`/vouches/referrers?q=${encodeURIComponent(q)}`, { auth: true }),
+  requestVouch: (body) => request("/vouches", { method: "POST", body, auth: true }),
+  hideVouch: (id, isHidden) =>
+    request(`/vouches/${id}/visibility`, { method: "PATCH", body: { isHidden }, auth: true }),
+  cancelVouch: (id) => request(`/vouches/${id}`, { method: "DELETE", auth: true }),
+
+  // Vouches (verified referrer)
+  vouchInbox: () => request("/vouches/inbox", { auth: true }),
+  acceptVouch: (id, body) => request(`/vouches/inbox/${id}/accept`, { method: "POST", body, auth: true }),
+  declineVouch: (id) => request(`/vouches/inbox/${id}/decline`, { method: "POST", auth: true }),
+
+  // Showcase Insights
+  insights: () => request("/insights", { auth: true }),
+  recordVisit: (username, visitorId) =>
+    request(`/showcase/${encodeURIComponent(username)}/visit`, {
+      method: "POST",
+      body: { visitorId },
+      auth: Boolean(getToken()),
+    }),
 };
