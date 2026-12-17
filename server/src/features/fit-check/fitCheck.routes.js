@@ -12,6 +12,8 @@ router.get("/", fitCheck.listReports);
 router.post("/", fitCheck.createReport);
 router.post("/:id/share", fitCheck.createShareLink);
 router.delete("/:id/share", fitCheck.revokeShareLink);
+router.post("/:id/coach", fitCheck.generateResumeCoach);
+router.post("/:id/coach/save", fitCheck.saveCoachedResume);
 router.get("/:id", fitCheck.getReport);
 
 module.exports = router;

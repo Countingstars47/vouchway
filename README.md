@@ -97,10 +97,18 @@ the Google Gemini API; set `GEMINI_API_KEY` and `GEMINI_MODEL` in
 
 Reports are private to their owner by default. Fit Check reuses a completed
 report only when both the selected resume's analysis content and the job
-description match. Each new Gemini request counts toward a limit of 10 per
-user per Asia/Dhaka calendar day. Owners can create or revoke a secure,
-read-only share link; shared responses omit the resume, job description, and
-account information.
+description match. Each Fit Check or Resume Coach Gemini request counts toward
+a limit of 10 per user per Asia/Dhaka calendar day. From a completed private
+report, owners can request up to 10 evidence-bound Resume Coach suggestions,
+accept or reject them individually, preview the accepted changes, and save
+them as a new Resume Workspace version. The original resume is never changed;
+the backend rejects suggestions if the source resume changed since analysis.
+Coach suggestions are private and are excluded from shared reports. The new
+version can be edited, downloaded as a PDF, or selected for another Fit Check.
+
+Owners can also create or revoke a secure, read-only share link; shared
+responses omit the resume, job description, Coach suggestions, and account
+information.
 
 ## Project structure
 

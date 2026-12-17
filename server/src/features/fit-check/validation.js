@@ -100,6 +100,18 @@ function resumeContentHash(resumeContent) {
   return sha256(JSON.stringify(stableValue(resumeContent)));
 }
 
+function resumeSnapshotHash(resume) {
+  const {
+    _id,
+    owner,
+    __v,
+    createdAt,
+    updatedAt,
+    ...content
+  } = resume;
+  return sha256(JSON.stringify(stableValue(content)));
+}
+
 function jobDescriptionHash(jobDescription) {
   return sha256(jobDescription);
 }
@@ -203,6 +215,7 @@ module.exports = {
   jobDescriptionHash,
   normalizeText,
   resumeContentHash,
+  resumeSnapshotHash,
   validateCreateInput,
   validateGeminiAnalysis,
 };
