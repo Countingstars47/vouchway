@@ -7,6 +7,7 @@ import CodingDashboardCard from "./features/coding/DashboardCard.jsx";
 import ReferralDashboardCard from "./features/referrals/DashboardCard.jsx";
 import JobBoard from "./JobBoard";
 import FitCheckPage from "./features/fit-check/FitCheckPage.jsx";
+import InterviewPracticePage from "./features/interview-practice/InterviewPracticePage.jsx";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const USERNAME_PATTERN = /^[a-z0-9_]+$/;
@@ -764,6 +765,35 @@ function DashboardPage({ showJobs = false }) {
             <article className="dashboard-feature-card">
               <span className="dashboard-feature-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none">
+                  <rect
+                    x="3.75"
+                    y="4.5"
+                    width="16.5"
+                    height="15"
+                    rx="2"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                  />
+                  <circle cx="9" cy="10" r="2" stroke="currentColor" strokeWidth="1.6" />
+                  <path
+                    d="M5.75 16c.65-1.6 1.8-2.4 3.25-2.4s2.6.8 3.25 2.4M14.5 9h3.25M14.5 12h3.25M14.5 15h1.75"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </span>
+              <h2>AI Interview Practice</h2>
+              <p>Practice job-specific interviews with AI-generated questions and personalized feedback.</p>
+              <a className="dashboard-feature-button" href="/dashboard/interview-practice">
+                Start Practicing
+              </a>
+            </article>
+          )}
+          {user.role === "job_seeker" && (
+            <article className="dashboard-feature-card">
+              <span className="dashboard-feature-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none">
                   <path
                     d="M4.5 7.5h15v11a.75.75 0 01-.75.75H5.25a.75.75 0 01-.75-.75v-11zM9 7.5V5.25h6V7.5"
                     stroke="currentColor"
@@ -900,6 +930,7 @@ function App() {
 
   if (path === "/register") return <RegistrationPage />;
   if (path === "/login") return <LoginPage />;
+  if (path === "/dashboard/interview-practice") return <InterviewPracticePage />;
   if (path === "/dashboard") return <DashboardPage />;
   if (path === "/jobs") return <DashboardPage showJobs />;
   if (path === "/dashboard/resumes" || path.startsWith("/dashboard/resumes/")) {

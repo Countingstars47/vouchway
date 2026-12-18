@@ -14,6 +14,7 @@ const showcaseRoutes = require("./showcase.routes");
 const githubRoutes = require("./github.routes");
 const jobRoutes = require("./job.routes");
 const fitCheckRoutes = require("../features/fit-check/fitCheck.routes");
+const interviewPracticeRoutes = require("../features/interview-practice/interview.routes");
 
 const router = express.Router();
 
@@ -31,5 +32,6 @@ router.use("/showcase", showcaseRoutes);
 router.use("/github", githubRoutes);
 router.use("/jobs", jobRoutes);
 router.use("/fit-check", fitCheckRoutes);
+router.use("/interview-practice", interviewPracticeRoutes);
 
 module.exports = router;
