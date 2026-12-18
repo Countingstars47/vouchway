@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import PageShell from "../../common/PageShell.jsx";
 import { referralApi } from "./api.js";
-import { Avatar, formatDate, Icon, Notice, StatusChip, WaitingMeter } from "./ui.jsx";
+import { Avatar, expiresIn, formatDate, Icon, Notice, StatusChip, WaitingMeter } from "./ui.jsx";
 
 const TABS = [
   { id: "", label: "All" },
@@ -158,9 +158,11 @@ export default function RequestsPage({ user }) {
                           ? request.missing.length
                             ? `${request.missing.length} thing${request.missing.length === 1 ? "" : "s"} left`
                             : "Ready to send"
-                          : request.answeredAt
-                            ? `${request.status === "accepted" ? "Accepted" : "Declined"} ${formatDate(request.answeredAt)}`
-                            : `Sent ${formatDate(request.sentAt)}`}
+                          : request.status === "expired"
+                            ? `Expired ${formatDate(request.expiredAt)}`
+                            : request.answeredAt
+                              ? `${request.status === "accepted" ? "Accepted" : "Declined"} ${formatDate(request.answeredAt)}`
+                              : `Sent ${formatDate(request.sentAt)} · expires ${expiresIn(request.expiresAt)}`}
                       </span>
                       {draft && <span className="rr-row-date">Edited {formatDate(request.updatedAt)}</span>}
                     </p>
@@ -206,7 +208,8 @@ export default function RequestsPage({ user }) {
 
         <p className="rr-footnote">
           To keep requests useful for referrers, you can have at most {limits?.maxWaiting ?? 5} requests waiting for an answer,
-          and only 1 per company.
+          and only 1 per company. A request that isn’t answered within 7 days expires; after a decline or expiry you can send it to
+          another referrer at the same company.
         </p>
       </div>
     </PageShell>

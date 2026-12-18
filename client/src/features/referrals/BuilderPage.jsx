@@ -110,6 +110,7 @@ export default function BuilderPage({ user, id: initialId }) {
   const [limits, setLimits] = useState(null);
   const [companySearch, setCompanySearch] = useState("");
   const [referrers, setReferrers] = useState(null);
+  const [busyReferrers, setBusyReferrers] = useState([]); // ids of referrers full for this month (hidden)
   const [resumes, setResumes] = useState([]);
   const [uploading, setUploading] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -178,7 +179,11 @@ export default function BuilderPage({ user, id: initialId }) {
     setReferrers(null);
     referralApi
       .referrers(companyId)
-      .then((result) => active && setReferrers(result.referrers))
+      .then((result) => {
+        if (!active) return;
+        setReferrers(result.referrers);
+        setBusyReferrers(result.busyReferrerIds || []);
+      })
       .catch((reason) => active && setError(reason.message));
     return () => {
       active = false;
@@ -290,6 +295,9 @@ export default function BuilderPage({ user, id: initialId }) {
   );
   const chosenCompany = companies?.find((company) => company._id === form.company?._id);
   const waitingHere = Boolean(chosenCompany?.hasWaitingRequest);
+  // The draft's referrer isn't listed any more: full for this month, or no longer a verified referrer here.
+  const referrerGone = Boolean(form.referrer && referrers && !referrers.some((person) => person._id === form.referrer._id));
+  const referrerFull = referrerGone && busyReferrers.includes(form.referrer._id);
   const limitReached = limits && limits.waiting >= limits.maxWaiting;
   const pastDate = form.earliestStartDate && form.earliestStartDate < today;
   const whyWords = countWords(form.whyThisJob);
@@ -299,6 +307,10 @@ export default function BuilderPage({ user, id: initialId }) {
   const blockers = [
     limitReached && `You already have ${limits.maxWaiting} requests waiting for an answer. You can send this once one is answered.`,
     waitingHere && `You already have a request waiting at ${form.company?.name}. Only 1 waiting request per company is allowed.`,
+    referrerGone &&
+      (referrerFull
+        ? `${form.referrer?.fullName} isn’t taking more requests this month. Choose another referrer.`
+        : `${form.referrer?.fullName} is no longer a verified referrer at ${form.company?.name}. Choose another referrer.`),
     pastDate && "Your earliest start date is in the past.",
     tooLong && "One of your answers is over 100 words.",
     badLinks && "A link is not a full web address (it should start with https://).",
@@ -404,6 +416,7 @@ export default function BuilderPage({ user, id: initialId }) {
                     {shownCompanies.map((company) => {
                       const selected = form.company?._id === company._id;
                       const none = company.referrerCount === 0;
+                      const allBusy = none && company.busyReferrerCount > 0;
                       return (
                         <button
                           key={company._id}
@@ -420,7 +433,9 @@ export default function BuilderPage({ user, id: initialId }) {
                           <span className="rr-company-text">
                             <strong>{company.name}</strong>
                             <small>
-                              {none
+                              {allBusy
+                                ? "Referrers are full this month"
+                                : none
                                 ? "No verified referrers yet"
                                 : `${company.referrerCount} verified referrer${company.referrerCount === 1 ? "" : "s"}`}
                             </small>
@@ -445,7 +460,25 @@ export default function BuilderPage({ user, id: initialId }) {
                       </Notice>
                     )}
                     {!referrers && <div className="rr-skeleton rr-skeleton--short" />}
-                    {referrers && referrers.length === 0 && <p className="rr-muted">This company has no verified referrers right now.</p>}
+                    {referrerGone && (
+                      <Notice tone="info">
+                        {referrerFull
+                          ? `${form.referrer.fullName} isn’t taking more requests this month. Choose another referrer, or keep this draft and send it next month.`
+                          : `${form.referrer.fullName} is no longer a verified referrer here. Choose another referrer.`}
+                      </Notice>
+                    )}
+                    {referrers && referrers.length === 0 && (
+                      <p className="rr-muted">
+                        {busyReferrers.length > 0
+                          ? `The referrers at ${form.company.name} have had all the requests they can take this month. Try again next month.`
+                          : "This company has no verified referrers right now."}
+                      </p>
+                    )}
+                    {referrers && referrers.length > 0 && busyReferrers.length > 0 && (
+                      <p className="rr-muted rr-small">
+                        {busyReferrers.length} more referrer{busyReferrers.length === 1 ? " is" : "s are"} full for this month and hidden.
+                      </p>
+                    )}
                     <div className="rr-referrer-grid" role="radiogroup" aria-label="Referrer">
                       {referrers?.map((referrer) => {
                         const selected = form.referrer?._id === referrer._id;

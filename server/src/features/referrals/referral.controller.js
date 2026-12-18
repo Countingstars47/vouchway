@@ -2,13 +2,17 @@ const Company = require("../../models/Company");
 const User = require("../../models/User");
 const ReferralRequest = require("./models/ReferralRequest");
 const ReferralResume = require("./models/ReferralResume");
-const { LIMITS } = require("./constants");
+const { DECLINE_REASONS, LIMITS } = require("./constants");
 const { sendEmail } = require("./email");
+const { expireOverdue, expiresAt, monthlyStatus, releaseMonthlySlot, reserveMonthlySlot } = require("./lifecycle");
 const { cloudinaryConfigured, uploadToCloudinary } = require("./storage");
 const { missingForSend, todayInDhaka, validateFields } = require("./validation");
 
 const OBJECT_ID = /^[\da-f]{24}$/i;
-const REFERRER_FIELDS = "fullName jobTitle team verificationStatus accountStatus";
+// email and phone are only ever sent to the browser once a request is accepted (see formatRequest).
+const REFERRER_FIELDS = "fullName jobTitle team verificationStatus accountStatus email phone";
+// Once accepted, both people see each other's email and phone (if added).
+const CONTACT_STATUSES = new Set(["accepted"]);
 const EDITABLE = [
   "company",
   "referrer",
@@ -49,7 +53,11 @@ function formatResume(resume) {
   };
 }
 
+const contactOf = (person, shared) =>
+  shared ? { contact: { email: person.email || "", phone: person.phone || "" } } : {};
+
 function formatRequest(request) {
+  const shared = CONTACT_STATUSES.has(request.status);
   return {
     _id: idOf(request),
     status: request.status,
@@ -61,6 +69,7 @@ function formatRequest(request) {
           username: request.seeker.username,
           headline: request.seeker.headline || "",
           city: request.seeker.city || "",
+          ...contactOf(request.seeker, shared),
         }
       : undefined,
     company: request.company?._id ? { _id: idOf(request.company), name: request.company.name } : null,
@@ -71,6 +80,7 @@ function formatRequest(request) {
           jobTitle: request.referrer.jobTitle || "",
           team: request.referrer.team || "",
           verified: request.referrer.verificationStatus === "approved",
+          ...contactOf(request.referrer, shared),
         }
       : null,
     jobTitle: request.jobTitle || "",
@@ -84,9 +94,14 @@ function formatRequest(request) {
     missing: request.status === "draft" ? missingForSend(request) : [],
     sentAt: request.sentAt || null,
     emailStatus: request.emailStatus || null,
+    expiresAt: request.status === "sent" ? expiresAt(request.sentAt) : null,
     answeredAt: request.answeredAt || null,
+    declineReason: request.declineReason || null,
+    declineReasonLabel: request.declineReason ? DECLINE_REASONS[request.declineReason] : null,
     responseMessage: request.responseMessage || "",
+    expiredAt: request.expiredAt || null,
     copiedFrom: request.copiedFrom ? idOf(request.copiedFrom) : null,
+    resentFrom: request.resentFrom ? idOf(request.resentFrom) : null,
     createdAt: request.createdAt,
     updatedAt: request.updatedAt,
   };
@@ -102,6 +117,7 @@ function findOwnRequest(seekerId, id) {
 
 // How many of the seeker's requests are waiting for an answer, and at which companies.
 async function waitingSummary(seekerId) {
+  await expireOverdue({ seeker: seekerId }); // an expired request no longer counts as waiting
   const waiting = await ReferralRequest.find({ seeker: seekerId, status: "sent" }).select("company").lean();
   const perCompany = new Map();
   for (const request of waiting) {
@@ -126,10 +142,15 @@ async function listCompanies(request, response) {
       User.find(verifiedReferrerFilter).select("company").lean(),
       waitingSummary(request.user._id),
     ]);
+    // Referrers who reached their monthly limit don't count until next month.
+    const month = await monthlyStatus(referrers.map((referrer) => referrer._id));
     const counts = new Map();
+    const busy = new Map();
     for (const referrer of referrers) {
       const key = idOf(referrer.company);
-      if (key) counts.set(key, (counts.get(key) || 0) + 1);
+      if (!key) continue;
+      const target = month[idOf(referrer)]?.full ? busy : counts;
+      target.set(key, (target.get(key) || 0) + 1);
     }
     const fullHere = new Set(summary.fullCompanies);
     const list = companies
@@ -137,6 +158,7 @@ async function listCompanies(request, response) {
         _id: idOf(company),
         name: company.name,
         referrerCount: counts.get(idOf(company)) || 0,
+        busyReferrerCount: busy.get(idOf(company)) || 0,
         hasWaitingRequest: fullHere.has(idOf(company)),
       }))
       .sort((a, b) => (b.referrerCount > 0) - (a.referrerCount > 0) || a.name.localeCompare(b.name));
@@ -152,12 +174,18 @@ async function listReferrers(request, response) {
   try {
     const company = await Company.findOne({ _id: request.params.id, isActive: true }).select("name").lean();
     if (!company) return fail(response, 404, "Company not found.");
-    const referrers = await User.find({ ...verifiedReferrerFilter, company: company._id })
+    const all = await User.find({ ...verifiedReferrerFilter, company: company._id })
       .select("fullName jobTitle team")
       .sort({ fullName: 1 })
       .lean();
+    // Referrers who reached their monthly limit are hidden until next month.
+    const month = await monthlyStatus(all.map((referrer) => referrer._id));
+    const referrers = all.filter((referrer) => !month[idOf(referrer)]?.full);
     return response.status(200).json({
       company: { _id: idOf(company), name: company.name },
+      busyReferrerCount: all.length - referrers.length,
+      // Only ids, so a saved draft can say why its referrer isn't listed.
+      busyReferrerIds: all.filter((referrer) => month[idOf(referrer)]?.full).map(idOf),
       referrers: referrers.map((referrer) => ({
         _id: idOf(referrer),
         fullName: referrer.fullName,
@@ -274,15 +302,16 @@ async function checkReferences(seekerId, request) {
   return "";
 }
 
-// GET /api/referrals?status=draft|sent|answered
+// GET /api/referrals?status=draft|sent|answered  (answered = accepted, declined or expired)
 async function listRequests(request, response) {
   const { status } = request.query;
   if (status !== undefined && !["draft", "sent", "answered"].includes(status)) {
     return fail(response, 400, "Status must be draft, sent or answered.");
   }
   try {
+    await expireOverdue({ seeker: request.user._id });
     const filter = { seeker: request.user._id };
-    if (status === "answered") filter.status = { $in: ["accepted", "declined"] };
+    if (status === "answered") filter.status = { $in: ["accepted", "declined", "expired"] };
     else if (status) filter.status = status;
     const [requests, summary, drafts] = await Promise.all([
       ReferralRequest.find(filter)
@@ -308,6 +337,7 @@ async function listRequests(request, response) {
 async function getRequest(request, response) {
   if (!OBJECT_ID.test(request.params.id)) return fail(response, 404, "Request not found.");
   try {
+    await expireOverdue({ seeker: request.user._id });
     const found = await findOwnRequest(request.user._id, request.params.id);
     if (!found) return fail(response, 404, "Request not found.");
     return response.status(200).json({ request: formatRequest(found) });
@@ -381,82 +411,189 @@ async function updateDraft(request, response) {
   }
 }
 
+// Sends a complete draft (shared by Send and Resend). Checks everything, takes a place in the
+// referrer's month, emails them. Returns { status, body } for the response.
+async function sendDraft(draft, seeker) {
+  const missing = missingForSend(draft);
+  if (missing.length) return { status: 400, body: { message: `Before sending, add ${missing.join(", ")}.`, missing } };
+  if (draft.earliestStartDate < todayInDhaka()) {
+    return { status: 400, body: { message: "Your earliest start date is in the past. Pick today or a later date." } };
+  }
+  const problem = await checkReferences(seeker._id, draft);
+  if (problem) return { status: 400, body: { message: problem } };
+
+  const summary = await waitingSummary(seeker._id);
+  if (summary.waiting >= LIMITS.maxWaiting) {
+    return {
+      status: 409,
+      body: { message: `You already have ${LIMITS.maxWaiting} requests waiting for an answer. You can send more once one is answered.` },
+    };
+  }
+  const waitingHere = { status: 409, body: { message: "You already have a request waiting at this company. Wait for an answer first." } };
+  if (summary.fullCompanies.includes(idOf(draft.company))) return waitingHere;
+
+  // The referrer's monthly limit: one database operation checks and counts it.
+  const month = await reserveMonthlySlot(draft.referrer);
+  if (!month) {
+    return {
+      status: 409,
+      body: { message: "This referrer isn't taking more requests this month. Choose another referrer.", referrerFull: true },
+    };
+  }
+  draft.status = "sent";
+  draft.sentAt = new Date();
+  try {
+    await draft.save();
+  } catch (error) {
+    await releaseMonthlySlot(draft.referrer, month);
+    if (error?.code === 11000) return waitingHere;
+    throw error;
+  }
+
+  const [referrer, company] = await Promise.all([
+    User.findById(draft.referrer).select("email fullName").lean(),
+    Company.findById(draft.company).select("name").lean(),
+  ]);
+  const appUrl = (process.env.CLIENT_URL || "http://localhost:5173").replace(/\/$/, "");
+  draft.emailStatus = await sendEmail({
+    to: referrer.email,
+    subject: `New referral request: ${draft.jobTitle} at ${company.name}`,
+    text: [
+      `Hi ${referrer.fullName},`,
+      "",
+      `${seeker.fullName} asked you for a referral on VouchWay.`,
+      "",
+      `Job: ${draft.jobTitle} at ${company.name}`,
+      draft.jobLink ? `Job link: ${draft.jobLink}` : null,
+      `Can start from: ${draft.earliestStartDate}`,
+      `Project: ${draft.projectLink}`,
+      "",
+      "Why this job?",
+      draft.whyThisJob,
+      "",
+      "One achievement that fits this job:",
+      draft.achievement,
+      "",
+      `Please answer within 7 days. See the full request and resume in your referral inbox: ${appUrl}/referrals/inbox`,
+    ]
+      .filter((line) => line !== null)
+      .join("\n"),
+  });
+  await draft.save();
+  return { status: 200, body: { message: "Request sent.", request: formatRequest(await findOwnRequest(seeker._id, draft._id)) } };
+}
+
 // POST /api/referrals/:id/send
 async function sendRequest(request, response) {
   try {
     const draft = await loadOwnDraft(request, response);
     if (!draft) return undefined;
-
-    const missing = missingForSend(draft);
-    if (missing.length) {
-      return fail(response, 400, `Before sending, add ${missing.join(", ")}.`, { missing });
-    }
-    if (draft.earliestStartDate < todayInDhaka()) {
-      return fail(response, 400, "Your earliest start date is in the past. Pick today or a later date.");
-    }
-    const problem = await checkReferences(request.user._id, draft);
-    if (problem) return fail(response, 400, problem);
-
-    const summary = await waitingSummary(request.user._id);
-    if (summary.waiting >= LIMITS.maxWaiting) {
-      return fail(
-        response,
-        409,
-        `You already have ${LIMITS.maxWaiting} requests waiting for an answer. You can send more once one is answered.`,
-      );
-    }
-    if (summary.fullCompanies.includes(idOf(draft.company))) {
-      return fail(response, 409, "You already have a request waiting at this company. Wait for an answer first.");
-    }
-
-    draft.status = "sent";
-    draft.sentAt = new Date();
-    try {
-      await draft.save();
-    } catch (error) {
-      if (error?.code === 11000) {
-        return fail(response, 409, "You already have a request waiting at this company. Wait for an answer first.");
-      }
-      throw error;
-    }
-
-    const [referrer, company] = await Promise.all([
-      User.findById(draft.referrer).select("email fullName").lean(),
-      Company.findById(draft.company).select("name").lean(),
-    ]);
-    const appUrl = (process.env.CLIENT_URL || "http://localhost:5173").replace(/\/$/, "");
-    draft.emailStatus = await sendEmail({
-      to: referrer.email,
-      subject: `New referral request: ${draft.jobTitle} at ${company.name}`,
-      text: [
-        `Hi ${referrer.fullName},`,
-        "",
-        `${request.user.fullName} asked you for a referral on VouchWay.`,
-        "",
-        `Job: ${draft.jobTitle} at ${company.name}`,
-        draft.jobLink ? `Job link: ${draft.jobLink}` : null,
-        `Can start from: ${draft.earliestStartDate}`,
-        `Project: ${draft.projectLink}`,
-        "",
-        "Why this job?",
-        draft.whyThisJob,
-        "",
-        "One achievement that fits this job:",
-        draft.achievement,
-        "",
-        `Sign in to VouchWay to see the full request and resume: ${appUrl}/login`,
-      ]
-        .filter((line) => line !== null)
-        .join("\n"),
-    });
-    await draft.save();
-
-    return response.status(200).json({
-      message: "Request sent.",
-      request: formatRequest(await findOwnRequest(request.user._id, draft._id)),
-    });
+    const result = await sendDraft(draft, request.user);
+    return response.status(result.status).json(result.body);
   } catch (error) {
     return serverError(response, "send", error);
+  }
+}
+
+// ---------- sending again after a decline or expiry ----------
+
+// The referrers this request (and the requests it was resent from) already went to.
+async function askedReferrers(original) {
+  const asked = new Set();
+  let current = original;
+  for (let hops = 0; current && hops < 20; hops += 1) {
+    if (current.referrer) asked.add(idOf(current.referrer));
+    current = current.resentFrom
+      ? await ReferralRequest.findById(current.resentFrom).select("referrer resentFrom").lean()
+      : null;
+  }
+  // Requests resent from this one count too.
+  const later = await ReferralRequest.find({ resentFrom: original._id }).select("referrer").lean();
+  for (const item of later) if (item.referrer) asked.add(idOf(item.referrer));
+  return asked;
+}
+
+async function loadResendable(request, response) {
+  if (!OBJECT_ID.test(request.params.id)) {
+    fail(response, 404, "Request not found.");
+    return null;
+  }
+  await expireOverdue({ seeker: request.user._id });
+  const original = await ReferralRequest.findOne({ _id: request.params.id, seeker: request.user._id }).lean();
+  if (!original) {
+    fail(response, 404, "Request not found.");
+    return null;
+  }
+  if (original.status !== "declined" && original.status !== "expired") {
+    fail(response, 409, "Only a declined or expired request can be sent to another referrer.");
+    return null;
+  }
+  return original;
+}
+
+// GET /api/referrals/:id/resend-options  (other referrers at the same company who can still be asked)
+async function resendOptions(request, response) {
+  try {
+    const original = await loadResendable(request, response);
+    if (!original) return undefined;
+    const asked = await askedReferrers(original);
+    const all = await User.find({ ...verifiedReferrerFilter, company: original.company })
+      .select("fullName jobTitle team")
+      .sort({ fullName: 1 })
+      .lean();
+    const month = await monthlyStatus(all.map((referrer) => referrer._id));
+    const referrers = all.filter((referrer) => !asked.has(idOf(referrer)) && !month[idOf(referrer)]?.full);
+    return response.status(200).json({
+      referrers: referrers.map((referrer) => ({
+        _id: idOf(referrer),
+        fullName: referrer.fullName,
+        jobTitle: referrer.jobTitle || "",
+        team: referrer.team || "",
+        verified: true,
+      })),
+      alreadyAsked: asked.size,
+    });
+  } catch (error) {
+    return serverError(response, "resend options", error);
+  }
+}
+
+// POST /api/referrals/:id/resend  { referrer }
+// Sends the same request to another referrer at the same company, as a new request.
+async function resendRequest(request, response) {
+  const referrerId = request.body?.referrer;
+  if (typeof referrerId !== "string" || !OBJECT_ID.test(referrerId)) return fail(response, 400, "Choose a referrer.");
+  try {
+    const original = await loadResendable(request, response);
+    if (!original) return undefined;
+    if ((await askedReferrers(original)).has(referrerId)) {
+      return fail(response, 400, "This request already went to that referrer. Choose another one.");
+    }
+    const fields = {};
+    for (const key of EDITABLE) if (original[key] !== undefined) fields[key] = original[key];
+    const draft = await ReferralRequest.create({
+      ...fields,
+      referrer: referrerId,
+      seeker: request.user._id,
+      status: "draft",
+      resentFrom: original._id,
+    });
+    let result;
+    try {
+      result = await sendDraft(draft, request.user);
+    } catch (error) {
+      await draft.deleteOne();
+      throw error;
+    }
+    if (result.status !== 200) {
+      await draft.deleteOne(); // nothing half-made is left behind
+      if (/start date is in the past/.test(result.body.message)) {
+        result.body.message += " Copy the request to make a new draft with a new date.";
+      }
+    }
+    return response.status(result.status === 200 ? 201 : result.status).json(result.body);
+  } catch (error) {
+    return serverError(response, "resend", error);
   }
 }
 
@@ -502,6 +639,7 @@ async function deleteDraft(request, response) {
 
 module.exports = {
   // shared with the referrer inbox
+  CONTACT_STATUSES,
   OBJECT_ID,
   REFERRER_FIELDS,
   fail,
@@ -518,6 +656,8 @@ module.exports = {
   listReferrers,
   listRequests,
   listResumes,
+  resendOptions,
+  resendRequest,
   sendRequest,
   updateDraft,
   uploadResume,

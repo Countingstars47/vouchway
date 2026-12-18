@@ -747,3 +747,68 @@
   .rr-decide-buttons { justify-content: stretch; }
   .rr-decide-buttons .rr-button { flex: 1; }
 }
+
+/* ---------- Referrer Inbox: search, monthly limit, reasons, contacts, expiry, resend ---------- */
+
+.rr-small { font-size: 0.82rem; }
+.rr-expires { color: var(--rr-wait); font-weight: 600; }
+
+.rr-month {
+  display: grid;
+  gap: 8px;
+  width: 280px;
+  flex-shrink: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--rr-line);
+  border-radius: var(--rr-radius);
+  background: var(--rr-paper);
+}
+.rr-month-head { display: flex; align-items: baseline; gap: 8px; color: var(--rr-muted); font-size: 0.85rem; }
+.rr-month-head strong { color: var(--rr-ink); font-size: 1.5rem; font-weight: 780; line-height: 1; }
+.rr-month-bar { height: 8px; overflow: hidden; border-radius: 4px; background: #e2e3ec; }
+.rr-month-bar span { display: block; height: 100%; border-radius: inherit; background: var(--rr-accent); transition: width 0.2s; }
+.rr-month.is-full .rr-month-bar span { background: var(--rr-wait); }
+.rr-month-note { margin: 0; color: var(--rr-muted); font-size: 0.8rem; line-height: 1.45; }
+.rr-month .rr-text-button { justify-self: start; }
+.rr-month-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rr-month-form label { width: 100%; color: var(--rr-text); font-size: 0.8rem; font-weight: 650; }
+.rr-month-form .rr-input { width: 76px; padding: 6px 10px; }
+.rr-month-form .rr-field-error { width: 100%; margin: 0; }
+
+.rr-inbox-tools { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px 16px; margin-bottom: 14px; border-bottom: 1px solid var(--rr-line); }
+.rr-inbox-tools .rr-tabs { margin-bottom: 0; border-bottom: 0; overflow-x: auto; }
+.rr-inbox-search { width: min(280px, 100%); margin-bottom: 8px; }
+
+.rr-row--inbox { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+.rr-row-resume { position: relative; z-index: 1; }
+.rr-row-resume .rr-resume-page { width: 40px; height: 52px; }
+.rr-row-resume .rr-resume-meta strong { max-width: 150px; font-size: 0.8rem; }
+
+.rr-reasons { margin: 0; padding: 0; border: 0; }
+.rr-reasons legend { margin-bottom: 8px; padding: 0; }
+
+.rr-answer--muted { background: var(--rr-soft); color: var(--rr-text); }
+.rr-answer--muted .rr-answer-icon { background: var(--rr-faint); }
+.rr-contact { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(15, 92, 59, 0.18); font-size: 0.9rem; }
+.rr-contact a { display: inline-flex; align-items: center; gap: 5px; color: inherit; font-weight: 650; overflow-wrap: anywhere; }
+.rr-contact .rr-muted { font-size: 0.85rem; }
+
+.rr-resend { display: grid; gap: 14px; padding: 18px 20px; border: 1.5px solid #bfe0da; border-radius: 16px; background: var(--rr-accent-soft); }
+.rr-resend > div:first-child strong { color: var(--rr-ink); font-size: 1rem; }
+.rr-resend > div:first-child p { margin: 3px 0 0; color: var(--rr-muted); font-size: 0.86rem; }
+.rr-resend .rr-referrer { background: #fff; }
+.rr-resend-foot { display: flex; justify-content: flex-end; }
+.rr-resent-note { margin: 0; }
+
+@media (max-width: 820px) {
+  .rr-month { width: auto; }
+}
+
+@media (max-width: 560px) {
+  .rr-row--inbox { grid-template-columns: minmax(0, 1fr); }
+  .rr-inbox-search { width: 100%; }
+  .rr-inbox-tools .rr-tabs { flex-wrap: wrap; overflow-x: visible; }
+  .rr-inbox-tools .rr-tab { padding: 8px 10px; }
+  .rr-resend { padding: 16px; }
+  .rr-resend-foot .rr-button { flex: 1; }
+}
