@@ -11,6 +11,7 @@ import ProfilePage from "./common/ProfilePage.jsx";
 import AdminPage from "./common/AdminPage.jsx";
 import CodingApp, { isCodingPath } from "./features/coding/CodingApp.jsx";
 import ReferralsApp, { isReferralsPath } from "./features/referrals/ReferralsApp.jsx";
+import MockInterviewsApp, { isMockInterviewsPath } from "./features/mock-interviews/MockInterviewsApp.jsx";
 import "./index.css";
 
 // Minimal path routing (no router dependency yet).
@@ -28,6 +29,7 @@ function Root() {
   if (cleanPath === "/admin") return <AdminPage />;
   if (isCodingPath(cleanPath)) return <CodingApp path={cleanPath} />;
   if (isReferralsPath(cleanPath)) return <ReferralsApp path={cleanPath} />;
+  if (isMockInterviewsPath(cleanPath)) return <MockInterviewsApp path={cleanPath} />;
   return <App />;
 }
 

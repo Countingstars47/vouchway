@@ -55,7 +55,7 @@ function ErrorSpots({ spots, onJump }) {
   );
 }
 
-function TestFacts({ timeMs, memoryKb }) {
+export function TestFacts({ timeMs, memoryKb }) {
   if (timeMs === null && memoryKb === null) return null;
   return (
     <span className="cr-facts">
@@ -64,7 +64,7 @@ function TestFacts({ timeMs, memoryKb }) {
   );
 }
 
-function CompileError({ text }) {
+export function CompileError({ text }) {
   if (!text) return null;
   return (
     <div className="cr-compile">
@@ -74,7 +74,7 @@ function CompileError({ text }) {
   );
 }
 
-function ExampleResults({ result }) {
+export function ExampleResults({ result }) {
   if (!result) {
     return (
       <p className="cr-hint">
@@ -107,7 +107,7 @@ function ExampleResults({ result }) {
   );
 }
 
-const CUSTOM_STATUS = {
+export const CUSTOM_STATUS = {
   finished: "Finished",
   time_limit_exceeded: "Time Limit Exceeded",
   memory_limit_exceeded: "Memory Limit Exceeded",
