@@ -1,7 +1,19 @@
 import { useEffect, useState } from "react";
 import PageShell from "../../common/PageShell.jsx";
 import { referralApi } from "./api.js";
-import { AnswerNote, Avatar, expiresIn, formatDate, Icon, Notice, PacketPreview, StatusChip } from "./ui.jsx";
+import {
+  AnswerNote,
+  Avatar,
+  DecisionNote,
+  expiresIn,
+  formatDate,
+  Icon,
+  Notice,
+  PacketPreview,
+  RESULTS,
+  ResultHistory,
+  StatusChip,
+} from "./ui.jsx";
 
 function emailNote(request) {
   const name = request.referrer?.fullName || "The referrer";
@@ -80,6 +92,51 @@ function ResendPanel({ request }) {
           </div>
         </>
       )}
+    </section>
+  );
+}
+
+// Module 3: after being referred, the seeker says what happened next.
+function ResultPanel({ request, onSaved }) {
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+
+  const choose = async (result) => {
+    setBusy(result);
+    setError("");
+    try {
+      const reply = await referralApi.setResult(request._id, result);
+      onSaved(reply.request);
+    } catch (reason) {
+      setError(reason.message);
+    } finally {
+      setBusy("");
+    }
+  };
+
+  return (
+    <section className="rr-results" aria-label="Your result">
+      <div>
+        <strong>What happened after the referral?</strong>
+        <p>Update this when you hear back. {request.referrer?.fullName?.split(" ")[0] || "Your referrer"} sees your updates too.</p>
+      </div>
+      <Notice onClose={() => setError("")}>{error}</Notice>
+      <div className="rr-quick" role="radiogroup" aria-label="Result">
+        {RESULTS.map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="radio"
+            aria-checked={request.result === key}
+            className={`rr-quick-chip ${request.result === key ? "is-on" : ""}`}
+            disabled={Boolean(busy) || request.result === key}
+            onClick={() => choose(key)}
+          >
+            {busy === key ? "Saving…" : label}
+          </button>
+        ))}
+      </div>
+      <ResultHistory history={request.resultHistory} />
     </section>
   );
 }
@@ -163,6 +220,8 @@ export default function RequestPage({ user, id }) {
             )}
 
             <AnswerNote request={request} viewer="seeker" />
+            <DecisionNote request={request} viewer="seeker" />
+            {request.status === "referred" && <ResultPanel request={request} onSaved={setRequest} />}
 
             {(request.status === "declined" || request.status === "expired") && <ResendPanel request={request} />}
 

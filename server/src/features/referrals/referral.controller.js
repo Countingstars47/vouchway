@@ -2,7 +2,7 @@ const Company = require("../../models/Company");
 const User = require("../../models/User");
 const ReferralRequest = require("./models/ReferralRequest");
 const ReferralResume = require("./models/ReferralResume");
-const { DECLINE_REASONS, LIMITS } = require("./constants");
+const { ACCEPTED_STATUSES, DECLINE_REASONS, LIMITS, NOT_REFERRED_REASONS, REFERRAL_METHODS, RESULTS } = require("./constants");
 const { sendEmail } = require("./email");
 const { expireOverdue, expiresAt, monthlyStatus, releaseMonthlySlot, reserveMonthlySlot } = require("./lifecycle");
 const { cloudinaryConfigured, uploadToCloudinary } = require("./storage");
@@ -11,8 +11,8 @@ const { missingForSend, todayInDhaka, validateFields } = require("./validation")
 const OBJECT_ID = /^[\da-f]{24}$/i;
 // email and phone are only ever sent to the browser once a request is accepted (see formatRequest).
 const REFERRER_FIELDS = "fullName jobTitle team verificationStatus accountStatus email phone";
-// Once accepted, both people see each other's email and phone (if added).
-const CONTACT_STATUSES = new Set(["accepted"]);
+// Once accepted, both people see each other's email and phone (if added), also after the decision.
+const CONTACT_STATUSES = new Set(ACCEPTED_STATUSES);
 const EDITABLE = [
   "company",
   "referrer",
@@ -50,6 +50,22 @@ function formatResume(resume) {
     url: resume.storage === "cloudinary" ? resume.url : null,
     previewUrl: resume.previewUrl || null,
     createdAt: resume.createdAt,
+  };
+}
+
+// Module 3: the referrer's decision after accepting, with readable labels.
+function formatDecision(decision) {
+  if (!decision?.outcome) return null;
+  const referred = decision.outcome === "referred";
+  return {
+    outcome: decision.outcome,
+    method: referred ? decision.method || null : null,
+    methodLabel: referred && decision.method ? REFERRAL_METHODS[decision.method] : null,
+    referralId: referred ? decision.referralId || "" : "",
+    reason: referred ? null : decision.reason || null,
+    reasonLabel: !referred && decision.reason ? NOT_REFERRED_REASONS[decision.reason] : null,
+    note: decision.note || "",
+    decidedAt: decision.decidedAt,
   };
 }
 
@@ -100,6 +116,10 @@ function formatRequest(request) {
     declineReasonLabel: request.declineReason ? DECLINE_REASONS[request.declineReason] : null,
     responseMessage: request.responseMessage || "",
     expiredAt: request.expiredAt || null,
+    decision: formatDecision(request.decision),
+    result: request.result || null,
+    resultLabel: request.result ? RESULTS[request.result] : null,
+    resultHistory: (request.resultHistory || []).map((entry) => ({ result: entry.result, label: RESULTS[entry.result], at: entry.at })),
     copiedFrom: request.copiedFrom ? idOf(request.copiedFrom) : null,
     resentFrom: request.resentFrom ? idOf(request.resentFrom) : null,
     createdAt: request.createdAt,
@@ -302,7 +322,7 @@ async function checkReferences(seekerId, request) {
   return "";
 }
 
-// GET /api/referrals?status=draft|sent|answered  (answered = accepted, declined or expired)
+// GET /api/referrals?status=draft|sent|answered  (answered = anything after sent: accepted, declined, expired, referred, not referred)
 async function listRequests(request, response) {
   const { status } = request.query;
   if (status !== undefined && !["draft", "sent", "answered"].includes(status)) {
@@ -311,7 +331,7 @@ async function listRequests(request, response) {
   try {
     await expireOverdue({ seeker: request.user._id });
     const filter = { seeker: request.user._id };
-    if (status === "answered") filter.status = { $in: ["accepted", "declined", "expired"] };
+    if (status === "answered") filter.status = { $in: [...ACCEPTED_STATUSES, "declined", "expired"] };
     else if (status) filter.status = status;
     const [requests, summary, drafts] = await Promise.all([
       ReferralRequest.find(filter)
@@ -643,6 +663,7 @@ module.exports = {
   OBJECT_ID,
   REFERRER_FIELDS,
   fail,
+  findOwnRequest,
   formatRequest,
   sendResumeFile,
   serverError,

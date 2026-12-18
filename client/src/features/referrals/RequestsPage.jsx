@@ -79,9 +79,14 @@ export default function RequestsPage({ user }) {
           </div>
           <div className="rr-hero-side">
             {limits && <WaitingMeter waiting={limits.waiting} maxWaiting={limits.maxWaiting} />}
-            <a className="rr-button rr-button--primary" href="/referrals/new">
-              <Icon name="plus" /> New request
-            </a>
+            <div className="rr-hero-buttons">
+              <a className="rr-button" href="/referrals/tracker">
+                <Icon name="chart" className="rr-icon rr-icon--small" /> Application tracker
+              </a>
+              <a className="rr-button rr-button--primary" href="/referrals/new">
+                <Icon name="plus" /> New request
+              </a>
+            </div>
             {full && <p className="rr-hint">You can still write drafts. Send them once a request is answered.</p>}
           </div>
         </div>
@@ -153,12 +158,15 @@ export default function RequestsPage({ user }) {
                     </p>
                     <p className="rr-row-meta">
                       <StatusChip status={request.status} />
+                      {request.result && <StatusChip status={request.result} />}
                       <span>
                         {draft
                           ? request.missing.length
                             ? `${request.missing.length} thing${request.missing.length === 1 ? "" : "s"} left`
                             : "Ready to send"
-                          : request.status === "expired"
+                          : request.decision
+                            ? `${request.decision.outcome === "referred" ? "Referred" : "Not referred"} ${formatDate(request.decision.decidedAt)}`
+                            : request.status === "expired"
                             ? `Expired ${formatDate(request.expiredAt)}`
                             : request.answeredAt
                               ? `${request.status === "accepted" ? "Accepted" : "Declined"} ${formatDate(request.answeredAt)}`

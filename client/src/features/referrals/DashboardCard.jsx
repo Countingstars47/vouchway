@@ -28,7 +28,7 @@ export default function ReferralDashboardCard({ user }) {
     let active = true;
     referralApi
       .inbox("sent")
-      .then((result) => active && setWaiting(result.counts.sent))
+      .then((result) => active && setWaiting({ sent: result.counts.sent, toDecide: result.counts.toDecide || 0 }))
       .catch(() => {});
     return () => {
       active = false;
@@ -40,7 +40,10 @@ export default function ReferralDashboardCard({ user }) {
       <article className="dashboard-feature-card">
         <SendIcon />
         <h2>Referral requests</h2>
-        <p>Ask a verified employee for a referral with one short, complete request: the job, your resume, a project and two answers.</p>
+        <p>
+          Ask a verified employee for a referral with one short, complete request: the job, your resume, a project and two answers.
+          Track every request and its result.
+        </p>
         <a className="dashboard-feature-button" href="/referrals">
           Open referral requests
         </a>
@@ -56,9 +59,11 @@ export default function ReferralDashboardCard({ user }) {
       <p>
         {waiting === null
           ? "Job seekers' referral requests to you. Accept or decline each one."
-          : waiting === 0
+          : waiting.sent === 0
             ? "No requests waiting for your answer right now."
-            : `${waiting} request${waiting === 1 ? "" : "s"} waiting for your answer.`}
+            : `${waiting.sent} request${waiting.sent === 1 ? "" : "s"} waiting for your answer.`}
+        {waiting?.toDecide > 0 &&
+          ` ${waiting.toDecide} accepted request${waiting.toDecide === 1 ? "" : "s"} to record (referred or not).`}
       </p>
       <a className="dashboard-feature-button" href="/referrals/inbox">
         Open referral inbox

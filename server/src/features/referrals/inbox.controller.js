@@ -1,7 +1,7 @@
 const User = require("../../models/User");
 const ReferralRequest = require("./models/ReferralRequest");
 const ReferrerSettings = require("./models/ReferrerSettings");
-const { DECLINE_REASONS, LIMITS, MONTHLY_LIMIT } = require("./constants");
+const { ACCEPTED_STATUSES, DECLINE_REASONS, LIMITS, MONTHLY_LIMIT } = require("./constants");
 const { sendEmail } = require("./email");
 const { expireOverdue, monthInDhaka, monthlyStatus } = require("./lifecycle");
 const {
@@ -18,7 +18,15 @@ const {
 
 // email and phone are only included in the reply once a request is accepted (formatRequest).
 const SEEKER_FIELDS = "fullName username headline city email phone";
-const INBOX_STATUSES = ["sent", "accepted", "declined", "expired"];
+const INBOX_STATUSES = ["sent", ...ACCEPTED_STATUSES, "declined", "expired"];
+// The inbox's filters. "accepted" includes the ones already marked Referred or Not referred.
+const INBOX_FILTERS = {
+  sent: ["sent"],
+  accepted: ACCEPTED_STATUSES,
+  declined: ["declined"],
+  expired: ["expired"],
+  all: INBOX_STATUSES,
+};
 const RESUME_FIELDS = "originalName bytes storage url previewUrl createdAt";
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -37,17 +45,18 @@ async function monthFor(referrerId) {
 }
 
 // GET /api/referrals/inbox?status=sent|accepted|declined|expired|all&q=<job title>
-// Newest first. `counts` are per status; `month` is this month's limit and how many arrived.
+// Newest first. `counts` are per filter (+ `toDecide`: accepted, outcome not recorded yet);
+// `month` is this month's limit and how many arrived.
 async function listInbox(request, response) {
   const { status = "sent" } = request.query;
   const q = typeof request.query.q === "string" ? request.query.q.trim().slice(0, LIMITS.searchMax) : "";
-  if (status !== "all" && !INBOX_STATUSES.includes(status)) {
+  if (!Object.hasOwn(INBOX_FILTERS, status)) {
     return fail(response, 400, "Status must be sent, accepted, declined, expired or all.");
   }
   try {
     const mine = { referrer: request.user._id };
     await expireOverdue(mine);
-    const filter = { ...mine, status: status === "all" ? { $in: INBOX_STATUSES } : status };
+    const filter = { ...mine, status: { $in: INBOX_FILTERS[status] } };
     if (q) filter.jobTitle = { $regex: escapeRegex(q), $options: "i" };
     const [requests, counts, month] = await Promise.all([
       ReferralRequest.find(filter)
@@ -60,9 +69,14 @@ async function listInbox(request, response) {
       Promise.all(INBOX_STATUSES.map((name) => ReferralRequest.countDocuments({ ...mine, status: name }))),
       monthFor(request.user._id),
     ]);
+    const byStatus = Object.fromEntries(INBOX_STATUSES.map((name, index) => [name, counts[index]]));
+    const total = (names) => names.reduce((sum, name) => sum + byStatus[name], 0);
     return response.status(200).json({
       requests: requests.map(formatRequest),
-      counts: Object.fromEntries(INBOX_STATUSES.map((name, index) => [name, counts[index]])),
+      counts: {
+        ...Object.fromEntries(Object.entries(INBOX_FILTERS).map(([name, names]) => [name, total(names)])),
+        toDecide: byStatus.accepted,
+      },
       month,
     });
   } catch (error) {

@@ -13,7 +13,7 @@ const TABS = [
 
 const EMPTY = {
   sent: "Nothing waiting. When a job seeker asks you for a referral, it shows up here.",
-  accepted: "No accepted requests yet.",
+  accepted: "No accepted requests yet. After accepting, record here whether you referred them.",
   declined: "No declined requests yet.",
   expired: "No expired requests. Requests expire when they aren't answered within 7 days.",
   all: "No requests yet.",
@@ -35,6 +35,7 @@ function writeUrl(tab, q) {
 
 function rowDate(request) {
   if (request.status === "sent") return `Sent ${daysAgo(request.sentAt)} · expires ${expiresIn(request.expiresAt)}`;
+  if (request.decision) return `${request.decision.outcome === "referred" ? "Referred" : "Not referred"} ${formatDate(request.decision.decidedAt)}`;
   if (request.status === "expired") return `Expired ${formatDate(request.expiredAt)}`;
   return `Answered ${formatDate(request.answeredAt)}`;
 }
@@ -148,7 +149,6 @@ export default function InboxPage({ user }) {
   };
 
   const counts = data?.counts;
-  const total = counts ? Object.values(counts).reduce((sum, value) => sum + value, 0) : 0;
 
   return (
     <PageShell user={user}>
@@ -163,13 +163,18 @@ export default function InboxPage({ user }) {
               Requests you don’t answer within 7 days expire.
             </p>
           </div>
-          {data?.month && (
-            <MonthlyLimit
-              key={data.month.limit}
-              month={data.month}
-              onSaved={(month) => setData((current) => ({ ...current, month }))}
-            />
-          )}
+          <div className="rr-hero-side">
+            <a className="rr-button" href="/referrals/inbox/stats">
+              <Icon name="chart" className="rr-icon rr-icon--small" /> Your referral stats
+            </a>
+            {data?.month && (
+              <MonthlyLimit
+                key={data.month.limit}
+                month={data.month}
+                onSaved={(month) => setData((current) => ({ ...current, month }))}
+              />
+            )}
+          </div>
         </div>
 
         <Notice onClose={() => setError("")}>{error}</Notice>
@@ -186,7 +191,12 @@ export default function InboxPage({ user }) {
                 onClick={() => chooseTab(item.id)}
               >
                 {item.label}
-                {counts && <span className="rr-tab-count">{item.id === "all" ? total : counts[item.id]}</span>}
+                {counts && <span className="rr-tab-count">{counts[item.id]}</span>}
+                {counts && item.id === "accepted" && counts.toDecide > 0 && (
+                  <span className="rr-tab-flag" title="Accepted, outcome not recorded yet">
+                    {counts.toDecide} to record
+                  </span>
+                )}
               </button>
             ))}
           </div>
@@ -235,6 +245,7 @@ export default function InboxPage({ user }) {
                     {request.status === "declined" && request.declineReasonLabel && (
                       <span className="rr-row-date">{request.declineReasonLabel}</span>
                     )}
+                    {request.result && <StatusChip status={request.result} />}
                   </p>
                 </div>
                 <div className="rr-row-resume">
@@ -242,10 +253,10 @@ export default function InboxPage({ user }) {
                 </div>
                 <div className="rr-row-actions">
                   <a
-                    className={`rr-button rr-button--small ${request.status === "sent" ? "rr-button--primary" : ""}`}
+                    className={`rr-button rr-button--small ${request.status === "sent" || request.status === "accepted" ? "rr-button--primary" : ""}`}
                     href={`/referrals/inbox/${request._id}`}
                   >
-                    {request.status === "sent" ? "Review" : "View"}
+                    {request.status === "sent" ? "Review" : request.status === "accepted" ? "Record outcome" : "View"}
                   </a>
                 </div>
               </li>

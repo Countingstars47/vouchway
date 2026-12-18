@@ -1,7 +1,21 @@
 import { useEffect, useState } from "react";
 import PageShell from "../../common/PageShell.jsx";
 import { referralApi } from "./api.js";
-import { AnswerNote, daysAgo, DECLINE_REASONS, expiresIn, formatDate, Icon, LIMITS, Notice, PacketPreview, StatusChip } from "./ui.jsx";
+import DecisionForm from "./DecisionForm.jsx";
+import {
+  AnswerNote,
+  daysAgo,
+  DecisionNote,
+  DECLINE_REASONS,
+  expiresIn,
+  formatDate,
+  Icon,
+  LIMITS,
+  Notice,
+  PacketPreview,
+  ResultHistory,
+  StatusChip,
+} from "./ui.jsx";
 
 // /referrals/inbox/:id: one request sent to this referrer, with Accept / Decline.
 export default function InboxRequestPage({ user, id }) {
@@ -78,6 +92,19 @@ export default function InboxRequestPage({ user, id }) {
             </header>
 
             <AnswerNote request={request} viewer="referrer" />
+
+            {request.status === "accepted" && <DecisionForm request={request} onSaved={setRequest} />}
+            <DecisionNote request={request} viewer="referrer" />
+            {request.status === "referred" && (
+              <section className="rr-results" aria-label={`${firstName}'s updates`}>
+                <strong>{firstName}’s updates</strong>
+                {request.resultHistory.length ? (
+                  <ResultHistory history={request.resultHistory} />
+                ) : (
+                  <p className="rr-muted">No update yet. {firstName} adds one when they hear back (interview, offer, hired or not selected).</p>
+                )}
+              </section>
+            )}
 
             {request.status === "sent" && (
               <section className="rr-decide" aria-label="Your answer">
