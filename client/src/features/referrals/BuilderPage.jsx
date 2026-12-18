@@ -168,6 +168,23 @@ export default function BuilderPage({ user, id: initialId }) {
     };
   }, [initialId]);
 
+  // Opened from a mock interview scorecard (?company=&referrer=): start with that referrer chosen, once.
+  const prefill = useRef(initialId ? {} : Object.fromEntries(new URLSearchParams(window.location.search)));
+  useEffect(() => {
+    const wanted = prefill.current.company;
+    if (!wanted || !companies) return;
+    prefill.current.company = null;
+    const company = companies.find((item) => item._id === wanted);
+    if (company) setForm((current) => (current.company ? current : { ...current, company }));
+  }, [companies]);
+  useEffect(() => {
+    const wanted = prefill.current.referrer;
+    if (!wanted || !referrers) return;
+    prefill.current.referrer = null;
+    const referrer = referrers.find((item) => item._id === wanted);
+    if (referrer) setForm((current) => (current.referrer ? current : { ...current, referrer }));
+  }, [referrers]);
+
   // Referrers of the chosen company.
   const companyId = form.company?._id;
   useEffect(() => {

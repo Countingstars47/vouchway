@@ -19,6 +19,8 @@ const salaryRoutes = require("../features/salaryInsights/salary.routes");
 const vouchRoutes = require("../features/showcase/vouch.routes");
 const insightsRoutes = require("../features/showcase/insights.routes");
 const fitCheckRoutes = require("../features/fit-check/fitCheck.routes");
+const mockInterviewRoutes = require("../features/mock-interviews/mockInterview.routes");
+const progressRoutes = require("../features/progress/progress.routes");
 
 const router = express.Router();
 
@@ -41,5 +43,7 @@ router.use("/salary-insights", salaryRoutes);
 router.use("/fit-check", fitCheckRoutes);
 router.use("/vouches", vouchRoutes);
 router.use("/insights", insightsRoutes);
+router.use("/mock-interviews", mockInterviewRoutes);
+router.use("/progress", progressRoutes);
 
 module.exports = router;

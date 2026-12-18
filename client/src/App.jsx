@@ -11,6 +11,7 @@ import JobAlerts from "./features/jobAlerts/JobAlerts.jsx";
 import SalaryInsights from "./features/salaryInsights/SalaryInsights.jsx";
 import VouchDashboardCard from "./showcase/DashboardCard.jsx";
 import FitCheckPage from "./features/fit-check/FitCheckPage.jsx";
+import MockInterviewDashboardCard from "./features/mock-interviews/DashboardCard.jsx";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const USERNAME_PATTERN = /^[a-z0-9_]+$/;
@@ -816,6 +817,7 @@ function DashboardPage({ showJobs = false, showRemoteJobs = false, showAlerts = 
           {user.role === "job_seeker" && <article className="dashboard-feature-card"><h2>Remote Job Search</h2><p>Discover international remote opportunities.</p><a className="dashboard-feature-button" href="/remote-jobs">Explore Remote Jobs</a></article>}
           {user.role === "job_seeker" && <><article className="dashboard-feature-card"><h2>Job Alerts</h2><p>Set weekly email alerts for matching jobs.</p><a className="dashboard-feature-button" href="/job-alerts">Manage alerts</a></article><article className="dashboard-feature-card"><h2>Salary Insights</h2><p>Compare local and remote pay in BDT.</p><a className="dashboard-feature-button" href="/salary-insights">Compare salaries</a></article></>}
           <CodingDashboardCard user={user} />
+          <MockInterviewDashboardCard user={user} />
           <ReferralDashboardCard user={user} />
           <VouchDashboardCard user={user} />
         </section>

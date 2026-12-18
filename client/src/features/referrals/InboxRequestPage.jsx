@@ -92,6 +92,12 @@ export default function InboxRequestPage({ user, id }) {
             </header>
 
             <AnswerNote request={request} viewer="referrer" />
+            {["accepted", "referred", "not_referred"].includes(request.status) && request.seeker?._id && (
+              <p className="rr-footnote">
+                Want to see how {firstName} codes first?{" "}
+                <a href={`/mock-interviews/new?seeker=${request.seeker._id}&request=${request._id}`}>Invite them to a mock interview</a>
+              </p>
+            )}
 
             {request.status === "accepted" && <DecisionForm request={request} onSaved={setRequest} />}
             <DecisionNote request={request} viewer="referrer" />

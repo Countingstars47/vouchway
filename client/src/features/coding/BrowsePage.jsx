@@ -274,6 +274,10 @@ export default function BrowsePage({ user }) {
                 My submissions
               </a>
             )}
+            {/* Coding progress and the weekly leaderboard (Module 3); referrers see the leaderboard */}
+            <a className="pb-btn pb-btn--large" href="/progress">
+              {user.role === "job_seeker" ? "My progress" : "Leaderboard"}
+            </a>
             {canAdd && (
               <a className="pb-btn pb-btn--primary pb-btn--large" href="/problems/new">
                 <Icon name="plus" className="pb-icon pb-icon--small" /> Add problem
