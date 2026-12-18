@@ -1,5 +1,5 @@
 const mongoose = require("mongoose");
-const { STATUSES } = require("../constants");
+const { DECLINE_REASONS, STATUSES } = require("../constants");
 
 // A referral packet from a job seeker to one verified referrer.
 // Drafts may be incomplete; a request must be complete to be sent.
@@ -20,9 +20,13 @@ const referralRequestSchema = new mongoose.Schema(
     sentAt: { type: Date },
     emailStatus: { type: String, enum: ["sent", "skipped", "failed"] },
     copiedFrom: { type: mongoose.Schema.Types.ObjectId, ref: "ReferralRequest" },
+    // Sent again to another referrer after this one declined or let it expire.
+    resentFrom: { type: mongoose.Schema.Types.ObjectId, ref: "ReferralRequest" },
     // the referrer's answer (Referrer Inbox)
     answeredAt: { type: Date },
-    responseMessage: { type: String, maxlength: 500 }, // reason when declined, optional note when accepted
+    declineReason: { type: String, enum: Object.keys(DECLINE_REASONS) },
+    responseMessage: { type: String, maxlength: 500 }, // the referrer's optional note (accept or decline)
+    expiredAt: { type: Date }, // not answered within EXPIRY_DAYS of sentAt
   },
   { timestamps: true },
 );
@@ -30,6 +34,7 @@ const referralRequestSchema = new mongoose.Schema(
 referralRequestSchema.index({ seeker: 1, updatedAt: -1 });
 referralRequestSchema.index({ seeker: 1, status: 1 });
 referralRequestSchema.index({ referrer: 1, status: 1, sentAt: -1 }); // the referrer's inbox
+referralRequestSchema.index({ status: 1, sentAt: 1 }); // finding requests to expire
 // The database itself allows only one waiting request per seeker per company.
 referralRequestSchema.index(
   { seeker: 1, company: 1 },

@@ -13,12 +13,18 @@ export const referralApi = {
   remove: (id) => authRequest(`/referrals/${id}`, { method: "DELETE" }),
   send: (id) => authRequest(`/referrals/${id}/send`, { method: "POST" }),
   copy: (id) => authRequest(`/referrals/${id}/copy`, { method: "POST" }),
+  // After a decline or expiry: same request, another referrer at the same company.
+  resendOptions: (id) => authRequest(`/referrals/${id}/resend-options`),
+  resend: (id, referrer) => authRequest(`/referrals/${id}/resend`, { method: "POST", body: { referrer } }),
 
   // Referrer Inbox (verified referrers)
-  inbox: (status = "sent") => authRequest(`/referrals/inbox?status=${status}`),
+  inbox: (status = "sent", q = "") =>
+    authRequest(`/referrals/inbox?status=${status}${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ""}`),
   inboxGet: (id) => authRequest(`/referrals/inbox/${id}`),
+  settings: () => authRequest("/referrals/inbox/settings"),
+  saveSettings: (monthlyLimit) => authRequest("/referrals/inbox/settings", { method: "PUT", body: { monthlyLimit } }),
   accept: (id, message) => authRequest(`/referrals/inbox/${id}/accept`, { method: "POST", body: { message } }),
-  decline: (id, message) => authRequest(`/referrals/inbox/${id}/decline`, { method: "POST", body: { message } }),
+  decline: (id, reason, message) => authRequest(`/referrals/inbox/${id}/decline`, { method: "POST", body: { reason, message } }),
 
   // The PDF is sent as the request body itself (not JSON).
   async uploadResume(file) {

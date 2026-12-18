@@ -15,6 +15,8 @@ router.use(authenticateToken);
 const inboxRouter = express.Router();
 inboxRouter.use(requireApprovedReferrer);
 inboxRouter.get("/", inbox.listInbox);
+inboxRouter.get("/settings", inbox.getSettings);
+inboxRouter.put("/settings", inbox.updateSettings);
 inboxRouter.get("/:id", inbox.getInboxRequest);
 inboxRouter.get("/:id/resume", inbox.getInboxResume);
 inboxRouter.post("/:id/accept", inbox.acceptRequest);
@@ -38,6 +40,8 @@ router.put("/:id", referrals.updateDraft);
 router.delete("/:id", referrals.deleteDraft);
 router.post("/:id/send", referrals.sendRequest);
 router.post("/:id/copy", referrals.copyRequest);
+router.get("/:id/resend-options", referrals.resendOptions);
+router.post("/:id/resend", referrals.resendRequest);
 
 // A PDF over 2 MB is stopped before it reaches the controller.
 router.use((error, _request, response, next) => {

@@ -1,7 +1,9 @@
 const User = require("../../models/User");
 const ReferralRequest = require("./models/ReferralRequest");
-const { LIMITS } = require("./constants");
+const ReferrerSettings = require("./models/ReferrerSettings");
+const { DECLINE_REASONS, LIMITS, MONTHLY_LIMIT } = require("./constants");
 const { sendEmail } = require("./email");
+const { expireOverdue, monthInDhaka, monthlyStatus } = require("./lifecycle");
 const {
   OBJECT_ID,
   REFERRER_FIELDS,
@@ -14,41 +16,84 @@ const {
 // Referrer Inbox: verified referrers see the requests sent to them and answer them.
 // Drafts are never visible here; only requests the seeker actually sent.
 
-const SEEKER_FIELDS = "fullName username headline city";
-const INBOX_STATUSES = ["sent", "accepted", "declined"];
+// email and phone are only included in the reply once a request is accepted (formatRequest).
+const SEEKER_FIELDS = "fullName username headline city email phone";
+const INBOX_STATUSES = ["sent", "accepted", "declined", "expired"];
+const RESUME_FIELDS = "originalName bytes storage url previewUrl createdAt";
+const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 function findInboxRequest(referrerId, id) {
   return ReferralRequest.findOne({ _id: id, referrer: referrerId, status: { $in: INBOX_STATUSES } })
     .populate("seeker", SEEKER_FIELDS)
     .populate("company", "name")
     .populate("referrer", REFERRER_FIELDS)
-    .populate("resume", "originalName bytes storage url previewUrl createdAt")
+    .populate("resume", RESUME_FIELDS)
     .lean();
 }
 
-// GET /api/referrals/inbox?status=sent|accepted|declined
+async function monthFor(referrerId) {
+  const status = (await monthlyStatus([referrerId]))[String(referrerId)];
+  return { month: monthInDhaka(), ...status };
+}
+
+// GET /api/referrals/inbox?status=sent|accepted|declined|expired|all&q=<job title>
+// Newest first. `counts` are per status; `month` is this month's limit and how many arrived.
 async function listInbox(request, response) {
   const { status = "sent" } = request.query;
-  if (!INBOX_STATUSES.includes(status)) return fail(response, 400, "Status must be sent, accepted or declined.");
+  const q = typeof request.query.q === "string" ? request.query.q.trim().slice(0, LIMITS.searchMax) : "";
+  if (status !== "all" && !INBOX_STATUSES.includes(status)) {
+    return fail(response, 400, "Status must be sent, accepted, declined, expired or all.");
+  }
   try {
     const mine = { referrer: request.user._id };
-    const [requests, waiting, accepted, declined] = await Promise.all([
-      ReferralRequest.find({ ...mine, status })
+    await expireOverdue(mine);
+    const filter = { ...mine, status: status === "all" ? { $in: INBOX_STATUSES } : status };
+    if (q) filter.jobTitle = { $regex: escapeRegex(q), $options: "i" };
+    const [requests, counts, month] = await Promise.all([
+      ReferralRequest.find(filter)
         .populate("seeker", SEEKER_FIELDS)
         .populate("company", "name")
-        .sort(status === "sent" ? { sentAt: 1 } : { answeredAt: -1 }) // oldest waiting first
+        .populate("resume", RESUME_FIELDS)
+        .sort({ sentAt: -1 })
         .limit(100)
         .lean(),
-      ReferralRequest.countDocuments({ ...mine, status: "sent" }),
-      ReferralRequest.countDocuments({ ...mine, status: "accepted" }),
-      ReferralRequest.countDocuments({ ...mine, status: "declined" }),
+      Promise.all(INBOX_STATUSES.map((name) => ReferralRequest.countDocuments({ ...mine, status: name }))),
+      monthFor(request.user._id),
     ]);
     return response.status(200).json({
       requests: requests.map(formatRequest),
-      counts: { sent: waiting, accepted, declined },
+      counts: Object.fromEntries(INBOX_STATUSES.map((name, index) => [name, counts[index]])),
+      month,
     });
   } catch (error) {
     return serverError(response, "inbox list", error);
+  }
+}
+
+// GET /api/referrals/inbox/settings
+async function getSettings(request, response) {
+  try {
+    return response.status(200).json({ ...(await monthFor(request.user._id)), range: MONTHLY_LIMIT });
+  } catch (error) {
+    return serverError(response, "settings", error);
+  }
+}
+
+// PUT /api/referrals/inbox/settings  { monthlyLimit }
+async function updateSettings(request, response) {
+  const value = request.body?.monthlyLimit;
+  if (!Number.isInteger(value) || value < MONTHLY_LIMIT.min || value > MONTHLY_LIMIT.max) {
+    return fail(response, 400, `The monthly limit must be a whole number from ${MONTHLY_LIMIT.min} to ${MONTHLY_LIMIT.max}.`);
+  }
+  try {
+    await ReferrerSettings.updateOne(
+      { user: request.user._id },
+      { $set: { monthlyLimit: value } },
+      { upsert: true },
+    );
+    return response.status(200).json({ message: "Monthly limit saved.", ...(await monthFor(request.user._id)), range: MONTHLY_LIMIT });
+  } catch (error) {
+    return serverError(response, "settings update", error);
   }
 }
 
@@ -56,6 +101,7 @@ async function listInbox(request, response) {
 async function getInboxRequest(request, response) {
   if (!OBJECT_ID.test(request.params.id)) return fail(response, 404, "Request not found.");
   try {
+    await expireOverdue({ referrer: request.user._id });
     const found = await findInboxRequest(request.user._id, request.params.id);
     if (!found) return fail(response, 404, "Request not found.");
     return response.status(200).json({ request: formatRequest(found) });
@@ -82,38 +128,54 @@ async function getInboxResume(request, response) {
   }
 }
 
-function readMessage(body, required) {
+// { reason, message } for a decline, { message } for an accept. Returns { value } or { error }.
+function readAnswer(body, decision) {
   const raw = body?.message;
-  if (raw !== undefined && raw !== null && typeof raw !== "string") return { error: "Message must be text." };
+  if (raw !== undefined && raw !== null && typeof raw !== "string") return { error: "The note must be text." };
   const message = String(raw ?? "").replace(/\r\n?/g, "\n").trim();
-  if (required && message.length < LIMITS.declineReasonMin) {
-    return { error: `Give a short reason (at least ${LIMITS.declineReasonMin} characters) so the candidate knows why.` };
+  if (message.length > LIMITS.responseMax) return { error: `Keep the note to ${LIMITS.responseMax} characters.` };
+  if (decision === "accepted") return { value: { message } };
+
+  const reason = body?.reason;
+  if (!Object.hasOwn(DECLINE_REASONS, reason || "")) return { error: "Choose a reason for declining." };
+  if (reason === "other" && message.length < LIMITS.otherReasonMin) {
+    return { error: `With "Other", write the reason (at least ${LIMITS.otherReasonMin} characters).` };
   }
-  if (message.length > LIMITS.responseMax) return { error: `Keep it to ${LIMITS.responseMax} characters.` };
-  return { message };
+  return { value: { reason, message } };
 }
 
 // Accept or decline. Only a waiting request can be answered, and only once.
 function answer(decision) {
   return async function answerRequest(request, response) {
     if (!OBJECT_ID.test(request.params.id)) return fail(response, 404, "Request not found.");
-    const input = readMessage(request.body, decision === "declined");
+    const input = readAnswer(request.body, decision);
     if (input.error) return fail(response, 400, input.error);
     try {
+      await expireOverdue({ referrer: request.user._id });
+      const set = { status: decision, answeredAt: new Date() };
+      if (input.value.message) set.responseMessage = input.value.message;
+      if (decision === "declined") set.declineReason = input.value.reason;
       // The status check is part of the update, so two clicks (or two tabs) can't answer twice.
       const result = await ReferralRequest.updateOne(
         { _id: request.params.id, referrer: request.user._id, status: "sent" },
-        { $set: { status: decision, answeredAt: new Date(), ...(input.message ? { responseMessage: input.message } : {}) } },
+        { $set: set },
       );
       if (result.matchedCount === 0) {
-        const exists = await ReferralRequest.exists({
+        const existing = await ReferralRequest.findOne({
           _id: request.params.id,
           referrer: request.user._id,
           status: { $in: INBOX_STATUSES },
-        });
-        return exists
-          ? fail(response, 409, "This request has already been answered.")
-          : fail(response, 404, "Request not found.");
+        })
+          .select("status")
+          .lean();
+        if (!existing) return fail(response, 404, "Request not found.");
+        return fail(
+          response,
+          409,
+          existing.status === "expired"
+            ? "This request expired: it wasn't answered within 7 days."
+            : "This request has already been answered.",
+        );
       }
 
       const updated = await findInboxRequest(request.user._id, request.params.id);
@@ -141,7 +203,9 @@ async function notifySeeker(referral, referrerName) {
       `Hi ${seeker.fullName},`,
       "",
       `${referrerName} (${referral.company?.name}) ${accepted ? "accepted" : "declined"} your referral request for ${referral.jobTitle}.`,
-      referral.responseMessage ? `\n${accepted ? "Their note" : "Their reason"}: ${referral.responseMessage}` : null,
+      !accepted && referral.declineReason ? `Reason: ${DECLINE_REASONS[referral.declineReason]}` : null,
+      referral.responseMessage ? `${accepted ? "Their note" : "Note"}: ${referral.responseMessage}` : null,
+      accepted ? "You can now see each other's contact details on the request." : "You can send the same request to another referrer at this company.",
       "",
       `See it on VouchWay: ${appUrl}/referrals/${referral._id}`,
     ]
@@ -151,9 +215,14 @@ async function notifySeeker(referral, referrerName) {
 }
 
 module.exports = {
+  INBOX_STATUSES,
+  SEEKER_FIELDS,
   acceptRequest: answer("accepted"),
   declineRequest: answer("declined"),
+  findInboxRequest,
   getInboxRequest,
   getInboxResume,
+  getSettings,
   listInbox,
+  updateSettings,
 };

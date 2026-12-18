@@ -8,9 +8,21 @@ export const LIMITS = {
   resumeBytes: 2 * 1024 * 1024,
   jobTitleMax: 120,
   jobDescriptionMax: 5000,
-  responseMax: 500,
-  declineReasonMin: 10,
+  responseMax: 300,
+  otherReasonMin: 10,
 };
+
+export const EXPIRY_DAYS = 7;
+
+// Same keys and words as the server's DECLINE_REASONS.
+export const DECLINE_REASONS = [
+  ["not_hiring", "Not hiring for this job"],
+  ["not_my_team", "Not my team"],
+  ["role_filled", "The job is already filled"],
+  ["needs_experience", "Needs more experience for this job"],
+  ["profile_mismatch", "Profile doesn't match the job"],
+  ["other", "Other"],
+];
 
 export function countWords(text) {
   const trimmed = String(text || "").trim();
@@ -59,6 +71,8 @@ const PATHS = {
   building: "M5 21V4h9v17M14 9h5v12M8 8h3M8 12h3M8 16h3M3 21h18",
   alert: "M12 8v5M12 16.5v.5M10.3 4.3L2.6 18a2 2 0 001.7 3h15.4a2 2 0 001.7-3L13.7 4.3a2 2 0 00-3.4 0z",
   search: "M11 18a7 7 0 110-14 7 7 0 010 14zM20 20l-4-4",
+  phone: "M6 3h4l2 5-2.5 1.5a11 11 0 005 5L16 12l5 2v4a2 2 0 01-2 2A16 16 0 014 5a2 2 0 012-2z",
+  hourglass: "M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9",
   external: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
 };
 
@@ -92,11 +106,40 @@ export function daysAgo(value) {
   return `${days} days ago`;
 }
 
-// The referrer's answer, shown to both sides.
+// When a waiting request expires, e.g. "in 3 days" or "today".
+export function expiresIn(value) {
+  const days = Math.ceil((new Date(value).getTime() - Date.now()) / 864e5);
+  if (days <= 0) return "today";
+  if (days === 1) return "tomorrow";
+  return `in ${days} days`;
+}
+
+// The referrer's answer (or the expiry), shown to both sides.
 export function AnswerNote({ request, viewer }) {
+  const forReferrer = viewer === "referrer";
+  if (request.status === "expired") {
+    return (
+      <div className="rr-answer rr-answer--muted" role="status">
+        <span className="rr-answer-icon">
+          <Icon name="hourglass" />
+        </span>
+        <div>
+          <strong>
+            Expired
+            {request.expiredAt && <span className="rr-answer-date"> · {formatDate(request.expiredAt)}</span>}
+          </strong>
+          <p>
+            {forReferrer
+              ? `It wasn’t answered within ${EXPIRY_DAYS} days, so it can no longer be answered.`
+              : `${request.referrer?.fullName || "The referrer"} didn’t answer within ${EXPIRY_DAYS} days. You can send it to another referrer at ${request.company?.name || "the company"}.`}
+          </p>
+        </div>
+      </div>
+    );
+  }
   if (request.status !== "accepted" && request.status !== "declined") return null;
   const accepted = request.status === "accepted";
-  const who = viewer === "referrer" ? "You" : request.referrer?.fullName || "The referrer";
+  const who = forReferrer ? "You" : request.referrer?.fullName || "The referrer";
   return (
     <div className={`rr-answer rr-answer--${accepted ? "good" : "bad"}`} role="status">
       <span className="rr-answer-icon">
@@ -107,14 +150,41 @@ export function AnswerNote({ request, viewer }) {
           {who} {accepted ? "accepted" : "declined"} this request
           {request.answeredAt && <span className="rr-answer-date"> · {formatDate(request.answeredAt)}</span>}
         </strong>
+        {!accepted && request.declineReasonLabel && (
+          <p>
+            <span className="rr-answer-label">Reason:</span> {request.declineReasonLabel}
+          </p>
+        )}
         {request.responseMessage ? (
           <p className="rr-pre">
-            <span className="rr-answer-label">{accepted ? "Note" : "Reason"}:</span> {request.responseMessage}
+            <span className="rr-answer-label">Note:</span> {request.responseMessage}
           </p>
         ) : (
-          accepted && viewer !== "referrer" && <p>They will refer you for this job.</p>
+          accepted && !forReferrer && <p>They will refer you for this job.</p>
         )}
+        {accepted && <ContactCard person={forReferrer ? request.seeker : request.referrer} />}
       </div>
+    </div>
+  );
+}
+
+// Email and phone, shared with each other once a request is accepted.
+export function ContactCard({ person }) {
+  const contact = person?.contact;
+  if (!contact) return null;
+  return (
+    <div className="rr-contact" aria-label={`Contact details of ${person.fullName}`}>
+      <span className="rr-answer-label">Contact {person.fullName.split(" ")[0]}:</span>
+      <a href={`mailto:${contact.email}`}>
+        <Icon name="mail" className="rr-icon rr-icon--tiny" /> {contact.email}
+      </a>
+      {contact.phone ? (
+        <a href={`tel:${contact.phone.replace(/[^\d+]/g, "")}`}>
+          <Icon name="phone" className="rr-icon rr-icon--tiny" /> {contact.phone}
+        </a>
+      ) : (
+        <span className="rr-muted">No phone number added</span>
+      )}
     </div>
   );
 }

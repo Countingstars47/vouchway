@@ -3,13 +3,15 @@
 Instead of sending a long random message, a job seeker sends one short, complete
 referral request to a verified employee. The builder walks them through it in five
 steps and shows a live preview of exactly what the referrer will receive. The referrer
-reads it in their **Referral inbox** and accepts it or declines it with a reason.
+reads it in their **Referral inbox** and accepts it (both people then see each other's email
+and phone) or declines it with a quick reason. Unanswered requests expire after 7 days, and a
+declined or expired request can be sent to another referrer at the same company.
 
 ## What it does
 
 | Step | The seeker… |
 | --- | --- |
-| 1. Referrer | Picks a company, then one of its **verified** referrers (name, job title and team are shown). Companies without verified referrers can't be picked. |
+| 1. Referrer | Picks a company, then one of its **verified** referrers (name, job title and team are shown). Companies without verified referrers can't be picked. Referrers who have had their monthly number of requests are hidden until next month. |
 | 2. The job | Adds the job title, the job description and (optionally) the job link. |
 | 3. About you | Uploads a resume PDF (up to 2 MB) or reuses an earlier upload, adds one project link and the earliest date they can join. |
 | 4. Two answers | Answers "Why this job?" and "One achievement that fits this job", up to 100 words each, with live word counters. |
@@ -28,21 +30,37 @@ reads it in their **Referral inbox** and accepts it or declines it with a reason
   - only **1** waiting request per company (also enforced by a unique database index).
 - Only job seekers can use the builder. Referrers' emails are never sent to the browser.
 
-### Referrer Inbox
+### Referrer Inbox (Module 2)
 
 | Who | Can |
 | --- | --- |
-| Verified referrer | See requests sent to them (tabs Waiting / Accepted / Declined, with counts), open one with the resume, **Accept** (optional note) or **Decline** (a reason of at least 10 characters is required; four common reasons can be picked with one click). |
-| Job seeker | Sees the answer on the request: accepted or declined, the date and the referrer's note or reason. A declined request offers **Ask someone else** (a copy to send to another referrer). |
+| Verified referrer | See every request sent to them in one inbox, **newest first**: tabs Waiting / Accepted / Declined / Expired / All with counts, a **search by job title**, and a **resume preview** on each row. Open one and **Accept** (optional note) or **Decline** with a quick reason (Not hiring for this job, Not my team, The job is already filled, Needs more experience for this job, Profile doesn't match the job, or Other with a written reason) and an optional note. Set their **monthly limit** (1–20, 5 by default). |
+| Job seeker | Sees the answer on the request: accepted or declined, the date, the reason and note, or that it expired. After a decline or expiry: **Send it to another referrer** at the same company. |
 | Pending referrer, admin | No inbox. |
 
+- **Monthly limit.** Each request counts toward its referrer's month (Asia/Dhaka) when it is sent.
+  Once a referrer has received their limit, they are hidden from the builder's referrer list and
+  sending to them is refused until next month. The count is one counter per referrer per month,
+  raised with a conditional update, so two seekers sending at the same moment can't go past it.
+  Raising the limit shows the referrer again straight away.
+- **Contact details.** On **Accept**, the referrer sees the seeker's email and phone number (if
+  added in their profile) and the seeker sees the referrer's. They are never sent to the browser
+  for a waiting, declined or expired request.
+- **Expiry.** A request not answered within **7 days** is marked **Expired** (`expiredAt` is the
+  sent date + 7 days). It is checked whenever the inbox or the seeker's requests are read or a
+  request is answered, so no background job is needed. An expired request can't be answered and
+  no longer counts as waiting.
+- **Send to another referrer.** After a decline or expiry, the seeker picks another verified
+  referrer at the same company. A new request with the same content is sent (it links back with
+  `resentFrom`). Referrers who already had this request (along the whole chain) or who are full
+  this month aren't offered. The usual limits apply; if anything blocks it, nothing is left behind.
 - A request can be answered only once, and only by the referrer it was sent to. The status
   check is part of the database update, so two clicks or two tabs can't answer it twice.
 - Drafts never appear in the inbox.
 - The referrer opens the resume through the request (`/inbox/:id/resume`), so they can read only
   resumes attached to requests sent to them.
-- An answered request no longer counts as waiting, so the seeker gets that slot back.
-- The seeker is notified by email of the answer (logged when Gmail isn't set up).
+- The seeker gets an email either way, with the reason and note (logged when Gmail isn't set up).
+  The referrer's new-request email asks for an answer within 7 days and links to the inbox.
 - The referrer's dashboard card shows how many requests are waiting for their answer.
 
 ### Without Cloudinary or Gmail keys
@@ -60,9 +78,10 @@ Adding the keys to `server/.env` switches the real services on; no code changes 
   page all use the same component (`PacketPreview`), so the seeker sees exactly what the
   referrer gets.
 - **Sent requests are frozen.** Only drafts can be edited or deleted. To ask again, copy it.
-- **One status field.** A request goes `draft` → `sent` → `accepted` or `declined`.
-  The limits count only `sent`, so an answered request frees a slot automatically.
-  (`expired` is reserved for a later expiry rule.)
+- **One status field.** A request goes `draft` → `sent` → `accepted`, `declined` or `expired`.
+  The seeker's limits count only `sent`, so an answered or expired request frees a slot automatically.
+- **Lazy expiry.** Expiry is applied when requests are read, with the same "only if still `sent`"
+  check as answering, so a request can't be both answered and expired.
 - **No new npm packages.** Cloudinary and Gmail are called through their REST APIs with
   `fetch`, so `package-lock.json` does not change.
 - **PDF checks on the server.** The upload must start with `%PDF-` and be 2 MB or smaller;
@@ -80,8 +99,10 @@ Adding the keys to `server/.env` switches the real services on; no code changes 
 4. Copy it for a similar job and try sending it to the same company: it is blocked
    (1 waiting request per company). Switch to another company and it can be sent.
 5. Sign in as the referrer you sent it to. The dashboard's **Referral inbox** card shows
-   1 waiting. Open it, open the resume, and accept or decline it.
-6. Sign in as the seeker again: the request shows the answer.
+   1 waiting. Search, filter, set your monthly limit, open the request and accept or decline it.
+6. Sign in as the seeker again: the request shows the answer (and the referrer's contact
+   details if accepted). After a decline, send it to another referrer at the same company.
+7. Expiry: in MongoDB, set a waiting request's `sentAt` to 8 days ago and reload the inbox.
 
 ## API
 
@@ -90,8 +111,8 @@ seekers**, the inbox endpoints for **verified referrers**; others get 403.
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
-| `GET` | `/api/referrals/companies` | Active companies with their number of verified referrers, plus `limits` |
-| `GET` | `/api/referrals/companies/:id/referrers` | Verified referrers of a company (`fullName`, `jobTitle`, `team`) |
+| `GET` | `/api/referrals/companies` | Active companies with their number of verified referrers taking requests (`referrerCount`, `busyReferrerCount`), plus `limits` |
+| `GET` | `/api/referrals/companies/:id/referrers` | Verified referrers of a company taking requests this month (`fullName`, `jobTitle`, `team`), plus `busyReferrerIds` |
 | `POST` | `/api/referrals/resumes` | Upload a resume. Body: the PDF itself, `Content-Type: application/pdf`, optional `X-File-Name` header |
 | `GET` | `/api/referrals/resumes` | Your 10 most recent uploads |
 | `GET` | `/api/referrals/resumes/:id/file` | Open your resume (redirects to Cloudinary, or returns the PDF) |
@@ -102,18 +123,22 @@ seekers**, the inbox endpoints for **verified referrers**; others get 403.
 | `DELETE` | `/api/referrals/:id` | Delete a draft |
 | `POST` | `/api/referrals/:id/copy` | Copy a request into a new draft |
 | `POST` | `/api/referrals/:id/send` | Send a complete draft (checks the limits, emails the referrer) |
+| `GET` | `/api/referrals/:id/resend-options` | After a decline or expiry: referrers at the same company it can go to |
+| `POST` | `/api/referrals/:id/resend` | Send it to one of them as a new request. Body: `{ "referrer": "<id>" }` |
 
 Inbox (verified referrers):
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
-| `GET` | `/api/referrals/inbox?status=sent\|accepted\|declined` | Requests sent to you, with `counts` per status |
-| `GET` | `/api/referrals/inbox/:id` | One request sent to you (with the seeker's name, headline and city) |
+| `GET` | `/api/referrals/inbox?status=sent\|accepted\|declined\|expired\|all&q=title` | Requests sent to you, newest first, with `counts` per status and `month: { limit, received, full }` |
+| `GET` | `/api/referrals/inbox/settings` | Your monthly limit and this month's count |
+| `PUT` | `/api/referrals/inbox/settings` | Change it. Body: `{ "monthlyLimit": 1-20 }` |
+| `GET` | `/api/referrals/inbox/:id` | One request sent to you (with the seeker's name, headline and city; email and phone once accepted) |
 | `GET` | `/api/referrals/inbox/:id/resume` | The resume attached to it |
 | `POST` | `/api/referrals/inbox/:id/accept` | Accept. Body: `{ "message": "optional note" }` |
-| `POST` | `/api/referrals/inbox/:id/decline` | Decline. Body: `{ "message": "reason, 10 to 500 characters" }` |
+| `POST` | `/api/referrals/inbox/:id/decline` | Decline. Body: `{ "reason": "not_hiring\|not_my_team\|role_filled\|needs_experience\|profile_mismatch\|other", "message": "optional note" }` ("other" needs a note of 10+ characters; notes up to 300) |
 
-The seeker's list also takes `status=answered` (accepted and declined).
+The seeker's list also takes `status=answered` (accepted, declined and expired).
 
 Request body (all fields optional for a draft, all but `jobLink` required to send):
 
@@ -133,7 +158,8 @@ Request body (all fields optional for a draft, all but `jobLink` required to sen
 ```
 
 Errors: `400` invalid or missing fields (`missing` lists what is left when sending),
-`409` limits reached, or the request was already sent or already answered, `413` PDF over 2 MB,
+`409` limits reached (`referrerFull: true` when the referrer is full this month), or the request
+was already sent, already answered or expired, `413` PDF over 2 MB,
 `502` Cloudinary rejected the upload.
 
 ## Settings (`server/.env`, all optional)
@@ -147,22 +173,25 @@ GMAIL_CLIENT_ID=   GMAIL_CLIENT_SECRET=   GMAIL_REFRESH_TOKEN=   GMAIL_SENDER=
 
 ```text
 server/src/features/referrals/
-  constants.js              limits from Assignment 1, statuses
+  constants.js              limits from Assignment 1, statuses, decline reasons, 7-day expiry
   validation.js             field checks, word counts, "what's missing"
   models/ReferralRequest.js the request (draft / sent / … for Module 2)
   models/ReferralResume.js  an uploaded PDF (Cloudinary link or stored bytes)
+  models/ReferrerSettings.js      a referrer's monthly limit
+  models/ReferrerMonthlyCount.js  requests received per referrer per month
+  lifecycle.js              expiry, the monthly counter
   storage.js                Cloudinary upload + first-page preview
   email.js                  Gmail API email (logs instead when not set up)
-  referral.controller.js    the builder (job seekers)
-  inbox.controller.js       the inbox: list, open, accept, decline (verified referrers)
+  referral.controller.js    the builder (job seekers), send to another referrer
+  inbox.controller.js       the inbox: list, search, settings, open, accept, decline (verified referrers)
   referral.routes.js        mounted at /api/referrals (inbox under /api/referrals/inbox)
 client/src/features/referrals/
   ReferralsApp.jsx          /referrals pages for seekers, /referrals/inbox pages for referrers
   RequestsPage.jsx          list, tabs, "x of 5 waiting"
   BuilderPage.jsx           the five-step builder with live preview
-  RequestPage.jsx           a sent request and the referrer's answer
-  InboxPage.jsx             /referrals/inbox: requests sent to you
-  InboxRequestPage.jsx      one request, with Accept / Decline
+  RequestPage.jsx           a sent request, the answer, contacts, "send to another referrer"
+  InboxPage.jsx             /referrals/inbox: requests sent to you, search, monthly limit
+  InboxRequestPage.jsx      one request, with Accept / Decline (reasons)
   ui.jsx                    PacketPreview, resume thumbnail, chips, helpers
   api.js  referrals.css
   DashboardCard.jsx         "Referral requests" for seekers, "Referral inbox" for verified referrers
