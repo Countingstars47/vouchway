@@ -4,13 +4,15 @@ import InboxPage from "./InboxPage.jsx";
 import InboxRequestPage from "./InboxRequestPage.jsx";
 import RequestPage from "./RequestPage.jsx";
 import RequestsPage from "./RequestsPage.jsx";
+import StatsPage from "./StatsPage.jsx";
+import TrackerPage from "./TrackerPage.jsx";
 import "./referrals.css";
 
 const OBJECT_ID = /^[\da-f]{24}$/i;
 
 // Pages of the Referral Request Builder and the Referrer Inbox (Member 4).
-//   Job seekers:          /referrals  /referrals/new  /referrals/:id  /referrals/:id/edit
-//   Verified referrers:   /referrals/inbox  /referrals/inbox/:id
+//   Job seekers:          /referrals  /referrals/new  /referrals/:id  /referrals/:id/edit  /referrals/tracker
+//   Verified referrers:   /referrals/inbox  /referrals/inbox/:id  /referrals/inbox/stats
 export default function ReferralsApp({ path }) {
   const user = useSessionUser();
   if (!user) return null;
@@ -19,6 +21,7 @@ export default function ReferralsApp({ path }) {
   if (parts[1] === "inbox") {
     if (user.role !== "referrer" || user.verificationStatus !== "approved") return leave(user);
     if (parts.length === 2) return <InboxPage user={user} />;
+    if (parts.length === 3 && parts[2] === "stats") return <StatsPage user={user} />;
     if (parts.length === 3 && OBJECT_ID.test(parts[2])) return <InboxRequestPage user={user} id={parts[2]} />;
     window.location.replace("/referrals/inbox");
     return null;
@@ -27,6 +30,7 @@ export default function ReferralsApp({ path }) {
   if (user.role !== "job_seeker") return leave(user);
   if (parts.length === 1) return <RequestsPage user={user} />;
   if (parts[1] === "new" && parts.length === 2) return <BuilderPage user={user} />;
+  if (parts[1] === "tracker" && parts.length === 2) return <TrackerPage user={user} />;
   if (OBJECT_ID.test(parts[1] || "")) {
     if (parts.length === 2) return <RequestPage user={user} id={parts[1]} />;
     if (parts[2] === "edit" && parts.length === 3) return <BuilderPage user={user} id={parts[1]} />;

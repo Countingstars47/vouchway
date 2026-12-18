@@ -1,4 +1,4 @@
-# Referral Request Builder and Referrer Inbox (Member 4)
+# Referral Request Builder, Referrer Inbox and Referral Outcomes (Member 4)
 
 Instead of sending a long random message, a job seeker sends one short, complete
 referral request to a verified employee. The builder walks them through it in five
@@ -63,6 +63,34 @@ declined or expired request can be sent to another referrer at the same company.
   The referrer's new-request email asks for an answer within 7 days and links to the inbox.
 - The referrer's dashboard card shows how many requests are waiting for their answer.
 
+### Referral Decision & Feedback (Module 3)
+
+After accepting, the referrer records what happened on the request page:
+
+- **Referred**, and how: Company referral website, Sent CV to HR, or Sent to the hiring manager,
+  with a **referral ID** if the company gave one and an optional note.
+- **Not referred**, with a reason (Needs more experience with a key skill for this job, Needs
+  more work experience, Resume needs work for this job, The job is already filled, Hiring for
+  this job is paused, Doesn't meet a requirement of the job, or Other with a written reason)
+  and optional feedback (e.g. "needs more SQL experience").
+
+The seeker sees the decision and the feedback on their request and gets it by email. A decision
+is recorded once (the "still accepted" check is part of the update, like answering). Accepted
+requests that still need a decision are flagged in the inbox ("to record") and on the dashboard.
+
+### Application Tracker & Referral Stats (Module 3)
+
+| Who | Sees |
+| --- | --- |
+| Job seeker (`/referrals/tracker`) | Every request on a timeline: Draft, Sent, Accepted, Declined, Expired, Referred, Not referred, then their own results, each with its date. Filters: In progress / Referred / Closed. A summary: requests sent, **acceptance rate** (accepted ÷ (accepted + declined + expired)) and **referral rate** (referred ÷ accepted), plus interviews, offers and hires. |
+| Job seeker, on a referred request | Buttons to update the result: **Interviewing, Offer, Hired, Not selected**. Each change is kept with its date (`resultHistory`); the referrer sees these updates too. |
+| Verified referrer (`/referrals/inbox/stats`) | Requests received, accepted, declined and expired, referrals made (and how), and how many of their referrals led to interviews, offers and hires. |
+
+"Accepted" counts every accepted request, whether it was later marked Referred or Not referred.
+Interviews, offers and hires count how far each referral got: a hire also counts as an
+interview and an offer. These results are reported by the job seeker, and the page says so.
+A rate with nothing to divide by shows "–" instead of 0%.
+
 ### Without Cloudinary or Gmail keys
 
 The feature still works in development:
@@ -80,6 +108,9 @@ Adding the keys to `server/.env` switches the real services on; no code changes 
 - **Sent requests are frozen.** Only drafts can be edited or deleted. To ask again, copy it.
 - **One status field.** A request goes `draft` → `sent` → `accepted`, `declined` or `expired`.
   The seeker's limits count only `sent`, so an answered or expired request frees a slot automatically.
+- **Accepted, then decided.** `referred` and `not_referred` come after `accepted`; the decision
+  (`outcome`, `method`, `referralId`, `reason`, `note`, `decidedAt`) is stored on the request.
+  The timeline is built from the request's own dates, so no separate history collection is needed.
 - **Lazy expiry.** Expiry is applied when requests are read, with the same "only if still `sent`"
   check as answering, so a request can't be both answered and expired.
 - **No new npm packages.** Cloudinary and Gmail are called through their REST APIs with
@@ -103,6 +134,10 @@ Adding the keys to `server/.env` switches the real services on; no code changes 
 6. Sign in as the seeker again: the request shows the answer (and the referrer's contact
    details if accepted). After a decline, send it to another referrer at the same company.
 7. Expiry: in MongoDB, set a waiting request's `sentAt` to 8 days ago and reload the inbox.
+8. As the referrer, open an accepted request and record **Referred** (how, referral ID) or
+   **Not referred** (reason, feedback). Open **Your referral stats** from the inbox.
+9. As the seeker, open the referred request and set **Interviewing**, then **Offer**. Open
+   **Application tracker** from Referral requests to see the timeline and your rates.
 
 ## API
 
@@ -125,6 +160,8 @@ seekers**, the inbox endpoints for **verified referrers**; others get 403.
 | `POST` | `/api/referrals/:id/send` | Send a complete draft (checks the limits, emails the referrer) |
 | `GET` | `/api/referrals/:id/resend-options` | After a decline or expiry: referrers at the same company it can go to |
 | `POST` | `/api/referrals/:id/resend` | Send it to one of them as a new request. Body: `{ "referrer": "<id>" }` |
+| `POST` | `/api/referrals/:id/result` | After being referred. Body: `{ "result": "interviewing\|offer\|hired\|not_selected" }` |
+| `GET` | `/api/referrals/tracker` | All your requests with their `timeline`, and your `summary` (counts and rates) |
 
 Inbox (verified referrers):
 
@@ -136,9 +173,13 @@ Inbox (verified referrers):
 | `GET` | `/api/referrals/inbox/:id` | One request sent to you (with the seeker's name, headline and city; email and phone once accepted) |
 | `GET` | `/api/referrals/inbox/:id/resume` | The resume attached to it |
 | `POST` | `/api/referrals/inbox/:id/accept` | Accept. Body: `{ "message": "optional note" }` |
+| `POST` | `/api/referrals/inbox/:id/decision` | After accepting. Body: `{ "outcome": "referred", "method": "company_portal\|cv_to_hr\|hiring_manager", "referralId": "optional", "note": "optional" }` or `{ "outcome": "not_referred", "reason": "needs_skill\|needs_experience\|resume\|job_filled\|hiring_paused\|requirement\|other", "note": "optional" }` (notes up to 500) |
+| `GET` | `/api/referrals/inbox/stats` | Your numbers: received, accepted, declined, expired, referrals made, interviews, offers, hires |
 | `POST` | `/api/referrals/inbox/:id/decline` | Decline. Body: `{ "reason": "not_hiring\|not_my_team\|role_filled\|needs_experience\|profile_mismatch\|other", "message": "optional note" }` ("other" needs a note of 10+ characters; notes up to 300) |
 
-The seeker's list also takes `status=answered` (accepted, declined and expired).
+The seeker's list also takes `status=answered` (everything after sent). The inbox's
+`status=accepted` includes requests already marked Referred or Not referred; `counts.toDecide`
+is the accepted ones still to record.
 
 Request body (all fields optional for a draft, all but `jobLink` required to send):
 
@@ -184,6 +225,7 @@ server/src/features/referrals/
   email.js                  Gmail API email (logs instead when not set up)
   referral.controller.js    the builder (job seekers), send to another referrer
   inbox.controller.js       the inbox: list, search, settings, open, accept, decline (verified referrers)
+  outcomes.controller.js    Module 3: decision & feedback, seeker results, tracker, referrer stats
   referral.routes.js        mounted at /api/referrals (inbox under /api/referrals/inbox)
 client/src/features/referrals/
   ReferralsApp.jsx          /referrals pages for seekers, /referrals/inbox pages for referrers
@@ -192,6 +234,9 @@ client/src/features/referrals/
   RequestPage.jsx           a sent request, the answer, contacts, "send to another referrer"
   InboxPage.jsx             /referrals/inbox: requests sent to you, search, monthly limit
   InboxRequestPage.jsx      one request, with Accept / Decline (reasons)
+  DecisionForm.jsx          Module 3: Referred (how, referral ID) or Not referred (reason, feedback)
+  TrackerPage.jsx           /referrals/tracker: timeline of every request, rates
+  StatsPage.jsx             /referrals/inbox/stats: the referrer's numbers
   ui.jsx                    PacketPreview, resume thumbnail, chips, helpers
   api.js  referrals.css
   DashboardCard.jsx         "Referral requests" for seekers, "Referral inbox" for verified referrers

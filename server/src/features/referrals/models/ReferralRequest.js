@@ -1,5 +1,27 @@
 const mongoose = require("mongoose");
-const { DECLINE_REASONS, STATUSES } = require("../constants");
+const { DECLINE_REASONS, LIMITS, NOT_REFERRED_REASONS, REFERRAL_METHODS, RESULTS, STATUSES } = require("../constants");
+
+// Module 3: what the referrer did after accepting.
+const decisionSchema = new mongoose.Schema(
+  {
+    outcome: { type: String, enum: ["referred", "not_referred"], required: true },
+    method: { type: String, enum: Object.keys(REFERRAL_METHODS) }, // when referred
+    referralId: { type: String, trim: true, maxlength: LIMITS.referralIdMax }, // when referred, if they have one
+    reason: { type: String, enum: Object.keys(NOT_REFERRED_REASONS) }, // when not referred
+    note: { type: String, maxlength: LIMITS.decisionNoteMax },
+    decidedAt: { type: Date, required: true },
+  },
+  { _id: false },
+);
+
+// Module 3: the seeker's updates after being referred (Interviewing, Offer, Hired, Not selected).
+const resultSchema = new mongoose.Schema(
+  {
+    result: { type: String, enum: Object.keys(RESULTS), required: true },
+    at: { type: Date, required: true },
+  },
+  { _id: false },
+);
 
 // A referral packet from a job seeker to one verified referrer.
 // Drafts may be incomplete; a request must be complete to be sent.
@@ -27,6 +49,10 @@ const referralRequestSchema = new mongoose.Schema(
     declineReason: { type: String, enum: Object.keys(DECLINE_REASONS) },
     responseMessage: { type: String, maxlength: 500 }, // the referrer's optional note (accept or decline)
     expiredAt: { type: Date }, // not answered within EXPIRY_DAYS of sentAt
+    // Referral Decision & Feedback, Application Tracker (Module 3)
+    decision: { type: decisionSchema, default: undefined },
+    result: { type: String, enum: Object.keys(RESULTS) }, // the latest of resultHistory
+    resultHistory: { type: [resultSchema], default: undefined },
   },
   { timestamps: true },
 );

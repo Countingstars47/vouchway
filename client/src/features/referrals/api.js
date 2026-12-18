@@ -16,6 +16,9 @@ export const referralApi = {
   // After a decline or expiry: same request, another referrer at the same company.
   resendOptions: (id) => authRequest(`/referrals/${id}/resend-options`),
   resend: (id, referrer) => authRequest(`/referrals/${id}/resend`, { method: "POST", body: { referrer } }),
+  // Module 3: the seeker's result after being referred, and the Application Tracker.
+  setResult: (id, result) => authRequest(`/referrals/${id}/result`, { method: "POST", body: { result } }),
+  tracker: () => authRequest("/referrals/tracker"),
 
   // Referrer Inbox (verified referrers)
   inbox: (status = "sent", q = "") =>
@@ -25,6 +28,9 @@ export const referralApi = {
   saveSettings: (monthlyLimit) => authRequest("/referrals/inbox/settings", { method: "PUT", body: { monthlyLimit } }),
   accept: (id, message) => authRequest(`/referrals/inbox/${id}/accept`, { method: "POST", body: { message } }),
   decline: (id, reason, message) => authRequest(`/referrals/inbox/${id}/decline`, { method: "POST", body: { reason, message } }),
+  // Module 3: what happened after accepting, and the referrer's own numbers.
+  decide: (id, body) => authRequest(`/referrals/inbox/${id}/decision`, { method: "POST", body }),
+  stats: () => authRequest("/referrals/inbox/stats"),
 
   // The PDF is sent as the request body itself (not JSON).
   async uploadResume(file) {

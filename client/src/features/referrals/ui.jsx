@@ -14,6 +14,29 @@ export const LIMITS = {
 
 export const EXPIRY_DAYS = 7;
 
+// Module 3. Same keys and words as the server's constants.js.
+export const ACCEPTED_STATUSES = ["accepted", "referred", "not_referred"];
+export const REFERRAL_METHODS = [
+  ["company_portal", "Company referral website"],
+  ["cv_to_hr", "Sent CV to HR"],
+  ["hiring_manager", "Sent to the hiring manager"],
+];
+export const NOT_REFERRED_REASONS = [
+  ["needs_skill", "Needs more experience with a key skill for this job"],
+  ["needs_experience", "Needs more work experience"],
+  ["resume", "Resume needs work for this job"],
+  ["job_filled", "The job is already filled"],
+  ["hiring_paused", "Hiring for this job is paused"],
+  ["requirement", "Doesn't meet a requirement of the job"],
+  ["other", "Other"],
+];
+export const RESULTS = [
+  ["interviewing", "Interviewing"],
+  ["offer", "Offer"],
+  ["hired", "Hired"],
+  ["not_selected", "Not selected"],
+];
+
 // Same keys and words as the server's DECLINE_REASONS.
 export const DECLINE_REASONS = [
   ["not_hiring", "Not hiring for this job"],
@@ -73,6 +96,7 @@ const PATHS = {
   search: "M11 18a7 7 0 110-14 7 7 0 010 14zM20 20l-4-4",
   phone: "M6 3h4l2 5-2.5 1.5a11 11 0 005 5L16 12l5 2v4a2 2 0 01-2 2A16 16 0 014 5a2 2 0 012-2z",
   hourglass: "M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9",
+  chart: "M4 20V10M10 20V4M16 20v-7M22 20H2",
   external: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
 };
 
@@ -90,12 +114,20 @@ const STATUS = {
   accepted: { label: "Accepted", tone: "good" },
   declined: { label: "Declined", tone: "bad" },
   expired: { label: "Expired", tone: "muted" },
+  referred: { label: "Referred", tone: "referred" },
+  not_referred: { label: "Not referred", tone: "bad" },
+  // the seeker's results after being referred
+  interviewing: { label: "Interviewing", tone: "waiting" },
+  offer: { label: "Offer", tone: "good" },
+  hired: { label: "Hired", tone: "referred" },
+  not_selected: { label: "Not selected", tone: "muted" },
 };
 
-// `forReferrer` words a waiting request from the referrer's side.
+// `forReferrer` words a waiting (or accepted, not yet decided) request from the referrer's side.
 export function StatusChip({ status, forReferrer = false }) {
   const info = STATUS[status] || STATUS.draft;
-  const label = forReferrer && status === "sent" ? "Needs your answer" : info.label;
+  const label =
+    forReferrer && status === "sent" ? "Needs your answer" : forReferrer && status === "accepted" ? "Accepted · record outcome" : info.label;
   return <span className={`rr-chip rr-chip--${info.tone}`}>{label}</span>;
 }
 
@@ -137,8 +169,8 @@ export function AnswerNote({ request, viewer }) {
       </div>
     );
   }
-  if (request.status !== "accepted" && request.status !== "declined") return null;
-  const accepted = request.status === "accepted";
+  const accepted = ACCEPTED_STATUSES.includes(request.status);
+  if (!accepted && request.status !== "declined") return null;
   const who = forReferrer ? "You" : request.referrer?.fullName || "The referrer";
   return (
     <div className={`rr-answer rr-answer--${accepted ? "good" : "bad"}`} role="status">
@@ -160,7 +192,7 @@ export function AnswerNote({ request, viewer }) {
             <span className="rr-answer-label">Note:</span> {request.responseMessage}
           </p>
         ) : (
-          accepted && !forReferrer && <p>They will refer you for this job.</p>
+          request.status === "accepted" && !forReferrer && <p>They’ll record here whether they referred you.</p>
         )}
         {accepted && <ContactCard person={forReferrer ? request.seeker : request.referrer} />}
       </div>
@@ -366,3 +398,64 @@ export function WaitingMeter({ waiting, maxWaiting = LIMITS.maxWaiting }) {
     </div>
   );
 }
+
+// Module 3: what the referrer did after accepting, shown to both sides.
+export function DecisionNote({ request, viewer }) {
+  const { decision } = request;
+  if (!decision) return null;
+  const referred = decision.outcome === "referred";
+  const forReferrer = viewer === "referrer";
+  const name = forReferrer ? request.seeker?.fullName?.split(" ")[0] || "them" : "you";
+  const who = forReferrer ? "You" : request.referrer?.fullName || "The referrer";
+  return (
+    <div className={`rr-answer rr-answer--${referred ? "referred" : "bad"}`} role="status">
+      <span className="rr-answer-icon">
+        <Icon name={referred ? "send" : "alert"} />
+      </span>
+      <div>
+        <strong>
+          {who} {referred ? `referred ${name}` : `didn’t refer ${name}`}
+          <span className="rr-answer-date"> · {formatDate(decision.decidedAt)}</span>
+        </strong>
+        {referred ? (
+          <p>
+            <span className="rr-answer-label">How:</span> {decision.methodLabel}
+            {decision.referralId && (
+              <>
+                {" · "}
+                <span className="rr-answer-label">Referral ID:</span> <span className="rr-mono">{decision.referralId}</span>
+              </>
+            )}
+          </p>
+        ) : (
+          <p>
+            <span className="rr-answer-label">Reason:</span> {decision.reasonLabel}
+          </p>
+        )}
+        {decision.note && (
+          <p className="rr-pre">
+            <span className="rr-answer-label">{referred ? "Note" : "Feedback"}:</span> {decision.note}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// The seeker's updates after being referred, oldest first.
+export function ResultHistory({ history }) {
+  if (!history?.length) return null;
+  return (
+    <ol className="rr-history" aria-label="Result updates">
+      {history.map((entry, index) => (
+        <li key={`${entry.result}-${index}`}>
+          <StatusChip status={entry.result} />
+          <span>{formatDate(entry.at)}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+// "42%" or "–" when there is nothing to divide by.
+export const formatRate = (value) => (value === null || value === undefined ? "–" : `${Math.round(value)}%`);
