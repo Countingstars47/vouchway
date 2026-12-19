@@ -20,6 +20,7 @@ const {
 } = require("../src/features/fit-check/services/geminiResumeCoach.service");
 const FitCheckReport = require("../src/features/fit-check/models/FitCheckReport");
 const Resume = require("../src/models/Resume");
+const fitCheckController = require("../src/features/fit-check/fitCheck.controller");
 
 const resume = {
   _id: "507f1f77bcf86cd799439011",
@@ -53,6 +54,93 @@ function reportFor(source = resume) {
     createdAt: new Date("2026-12-01T10:00:00.000Z"),
   };
 }
+
+function responseStub() {
+  return {
+    statusCode: null,
+    body: null,
+    status(statusCode) {
+      this.statusCode = statusCode;
+      return this;
+    },
+    json(body) {
+      this.body = body;
+      return this;
+    },
+    set() {
+      return this;
+    },
+  };
+}
+
+test("reopens stored Coach suggestions when the saved version was deleted", async () => {
+  const ownerId = "507f1f77bcf86cd799439012";
+  const savedVersionId = "507f1f77bcf86cd799439013";
+  const sourceResume = { ...resume, owner: ownerId };
+  const report = {
+    ...reportFor(sourceResume),
+    _id: "507f1f77bcf86cd799439014",
+    owner: ownerId,
+    resume: resume._id,
+    status: "completed",
+    coachSave: {
+      status: "saved",
+      resumeId: savedVersionId,
+      requestHash: "a".repeat(64),
+    },
+    coachSuggestions: [{
+      id: "91dc82d2-8ab3-4ad0-9e45-840cc8ab268b",
+      target: { section: "summary", index: null, field: "summary" },
+      originalText: resume.summary,
+      suggestedText: validSuggestion.suggestedText,
+      reason: validSuggestion.reason,
+      sourceEvidence: validSuggestion.sourceEvidence,
+    }],
+  };
+  const originalReportFindOne = FitCheckReport.findOne;
+  const originalReportUpdateOne = FitCheckReport.updateOne;
+  const originalResumeFindOne = Resume.findOne;
+  const updateQueries = [];
+  const resumeQueries = [];
+  FitCheckReport.findOne = async () => report;
+  FitCheckReport.updateOne = async (query, update) => {
+    updateQueries.push({ query, update });
+    return { modifiedCount: 1 };
+  };
+  Resume.findOne = (query) => {
+    resumeQueries.push(query);
+    const result = resumeQueries.length === 1 ? null : sourceResume;
+    return {
+      select() {
+        return this;
+      },
+      lean: async () => result,
+    };
+  };
+
+  try {
+    const response = responseStub();
+    await fitCheckController.generateResumeCoach({
+      params: { id: report._id },
+      user: { _id: ownerId },
+    }, response);
+
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.body.suggestions.length, 1);
+    assert.equal(response.body.suggestions[0].suggestedText, validSuggestion.suggestedText);
+    assert.equal(response.body.resume.summary, resume.summary);
+    assert.equal(resumeQueries[0]._id, savedVersionId);
+    assert.equal(resumeQueries[1]._id, resume._id);
+    assert.equal(resumeQueries[1].owner, ownerId);
+    assert.equal(updateQueries.length, 1);
+    assert.equal(updateQueries[0].query["coachSave.status"], "saved");
+    assert.deepEqual(updateQueries[0].update, { $unset: { coachSave: "" } });
+  } finally {
+    FitCheckReport.findOne = originalReportFindOne;
+    FitCheckReport.updateOne = originalReportUpdateOne;
+    Resume.findOne = originalResumeFindOne;
+  }
+});
 
 test("validates bounded suggestions against server-resolved targets and evidence", () => {
   const result = validateGeminiCoachResponse(

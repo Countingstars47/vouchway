@@ -164,15 +164,51 @@ async function generateResumeCoach(request, response) {
         owner: request.user._id,
       }).select("_id title").lean();
       if (!savedVersion) {
-        return response.status(404).json({ message: "The saved resume version no longer exists." });
+        const sourceResume = await Resume.findOne({
+          _id: report.resume,
+          owner: request.user._id,
+        }).lean();
+        if (!sourceResume) {
+          return response.status(404).json({ message: "Saved resume not found." });
+        }
+        if (!isResumeSnapshotCurrent(sourceResume, report)) {
+          return response.status(409).json({
+            message: "This resume has changed since the Fit Check. Run a new Fit Check before using Resume Coach.",
+          });
+        }
+
+        const resetResult = await FitCheckReport.updateOne(
+          {
+            _id: report._id,
+            owner: request.user._id,
+            status: "completed",
+            "coachSave.status": "saved",
+            "coachSave.resumeId": report.coachSave.resumeId,
+          },
+          { $unset: { coachSave: "" } },
+        );
+        if (resetResult.modifiedCount !== 1) {
+          return response.status(409).json({
+            message: "Resume Coach changed while loading. Reload the Fit Check report and try again.",
+          });
+        }
+        if (report.coachSuggestions.length) {
+          response.set("Cache-Control", "private, no-store");
+          return response.status(200).json({
+            suggestions: coachSuggestionResponse(report.coachSuggestions),
+            resume: coachResumeResponse(sourceResume),
+          });
+        }
       }
-      response.set("Cache-Control", "private, no-store");
-      return response.status(200).json({
-        savedVersion: {
-          _id: savedVersion._id.toString(),
-          title: savedVersion.title,
-        },
-      });
+      if (savedVersion) {
+        response.set("Cache-Control", "private, no-store");
+        return response.status(200).json({
+          savedVersion: {
+            _id: savedVersion._id.toString(),
+            title: savedVersion.title,
+          },
+        });
+      }
     }
     if (report.coachSave?.status === "saving") {
       return response.status(409).json({
@@ -270,6 +306,11 @@ async function saveCoachedResume(request, response) {
       if (savedResume && report.coachSave.status === "saved") {
         response.set("Cache-Control", "private, no-store");
         return coachSaveResponse(response, savedResume, 200);
+      }
+      if (report.coachSave.status === "saved") {
+        return response.status(409).json({
+          message: "The saved Coach version was removed. Reopen Resume Coach to review and save a new version.",
+        });
       }
     }
 
