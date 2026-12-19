@@ -7,6 +7,7 @@ import GitHubImport from "./showcase/GitHubImport.jsx";
 import VouchesPage from "./showcase/VouchesPage.jsx";
 import VouchInbox from "./showcase/VouchInbox.jsx";
 import InsightsPage from "./showcase/InsightsPage.jsx";
+import { answerLoginRequests } from "./showcase/visits.js";
 import ProfilePage from "./common/ProfilePage.jsx";
 import AdminPage from "./common/AdminPage.jsx";
 import CodingApp, { isCodingPath } from "./features/coding/CodingApp.jsx";
@@ -32,6 +33,8 @@ function Root() {
   if (isMockInterviewsPath(cleanPath)) return <MockInterviewsApp path={cleanPath} />;
   return <App />;
 }
+
+answerLoginRequests(); // Showcase Insights: recognise visitors who open a new tab
 
 createRoot(document.getElementById("root")).render(
   <StrictMode>

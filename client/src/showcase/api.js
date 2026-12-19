@@ -4,10 +4,10 @@ const TOKEN_KEY = "vouchway_access_token";
 
 export const getToken = () => window.sessionStorage.getItem(TOKEN_KEY);
 
-async function request(path, { method = "GET", body, auth = false } = {}) {
+async function request(path, { method = "GET", body, auth = false, token } = {}) {
   const headers = {};
   if (body) headers["Content-Type"] = "application/json";
-  if (auth) headers.Authorization = `Bearer ${getToken()}`;
+  if (auth || token) headers.Authorization = `Bearer ${token || getToken()}`;
 
   const response = await fetch(`${API_URL}${path}`, {
     method,
@@ -56,10 +56,10 @@ export const showcaseApi = {
 
   // Showcase Insights
   insights: () => request("/insights", { auth: true }),
-  recordVisit: (username, visitorId) =>
+  recordVisit: (username, visitorId, token) =>
     request(`/showcase/${encodeURIComponent(username)}/visit`, {
       method: "POST",
       body: { visitorId },
-      auth: Boolean(getToken()),
+      token,
     }),
 };
