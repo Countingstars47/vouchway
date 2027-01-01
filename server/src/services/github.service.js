@@ -96,7 +96,9 @@ function makeExcerpt(markdown, title = "") {
       .replace(/<[^>]+>/g, "")
       .replace(/^#{1,6}\s*/, "")
       .replace(/^[-*+]\s+/, "")
-      .replace(/[*_`]/g, "")
+      // "_" only marks italics when it wraps text; inside MONGODB_URI or a link it stays.
+      .replace(/(?<![\w/`])(_{1,3})(?=\S)(.+?)(?<=\S)\1(?![\w/`])/g, "$2")
+      .replace(/[*`]/g, "")
       .trim();
     if (!text || text.toLowerCase() === String(title).toLowerCase()) continue;
     lines.push(text);

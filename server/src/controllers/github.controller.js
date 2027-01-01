@@ -119,7 +119,15 @@ const refresh = handle(async (request, response) => {
   const owners = [...new Set(projects.map((project) => project.github.repo.split("/")[0]))];
   const latest = new Map();
   for (const owner of owners) {
-    for (const repo of await fetchPublicRepos(owner)) latest.set(repo.fullName.toLowerCase(), repo);
+    let repos;
+    try {
+      repos = await fetchPublicRepos(owner);
+    } catch (error) {
+      // A renamed or deleted account must not stop the others; its projects count as missing.
+      if (error instanceof GitHubError && error.status === 404) continue;
+      throw error;
+    }
+    for (const repo of repos) latest.set(repo.fullName.toLowerCase(), repo);
   }
 
   let updated = 0;
